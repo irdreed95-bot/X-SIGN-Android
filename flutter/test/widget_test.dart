@@ -31,7 +31,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('X-SIGN'), findsOneWidget);
+    expect(find.text('Xsign'), findsOneWidget);
     expect(find.text('اليوم'), findsWidgets);
     expect(find.text('الألعاب'), findsOneWidget);
     expect(find.text('التطبيقات'), findsOneWidget);
