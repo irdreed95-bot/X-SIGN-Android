@@ -38,3 +38,5 @@ jobs:
         run: flutter analyze
       - name: Run domain tests
         run: flutter test
+      - name: Build Android debug APK
+        run: flutter build apk --debug
