@@ -29,6 +29,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : Activity() {
     private enum class Tab(val title: String) {
@@ -68,6 +70,8 @@ class MainActivity : Activity() {
     private lateinit var subscriptionStatus: TextView
     private lateinit var codeInput: EditText
     private var searchQuery = ""
+    private val apkLibraryDir: File by lazy { File(filesDir, "apk-library").apply { mkdirs() } }
+    private val apkPickerRequest = 7001
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -272,12 +276,109 @@ class MainActivity : Activity() {
     }
 
     private fun renderSigning() {
-        page.addView(text("التوقيع", 24f, Color.WHITE, true))
-        page.addView(text("قسم أدوات التوقيع وإدارة التطبيقات.", 14f, muted))
-        page.addView(section("حالة أدوات iOS"))
-        page.addView(text("وظائف توقيع IPA وإدارة شهادات Apple مرتبطة ببيئة iOS ومكتبات النظام الأصلية. لم يتم نقل محرك التوقيع إلى Android بعد، لذلك لن أعرض أزراراً وهمية تدّعي أنها تعمل.", 14f, Color.rgb(238, 190, 105)))
-        page.addView(section("إدارة ملفات Android"))
-        page.addView(text("نسخة Android تستطيع تصفح الكتالوج وحفظ ملفات APK المتوافقة عند توفرها في خدمة التوزيع. هذا لا يحوّل IPA إلى APK.", 13f, muted))
+        page.addView(text("التوقيع والمكتبة", 24f, Color.WHITE, true))
+        page.addView(text("إدارة ملفات APK المحفوظة على هذا الجهاز.", 14f, muted))
+        page.addView(section("استيراد ملف"))
+        page.addView(text("اختر ملف APK من جهازك لإضافته إلى مكتبة Xsign. يتم حفظ نسخة داخل مساحة التطبيق الخاصة.", 13f, muted))
+        val import = Button(this).apply {
+            text = "استيراد APK"
+            isAllCaps = false
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                }
+                startActivityForResult(intent, apkPickerRequest)
+            }
+        }
+        page.addView(import, LinearLayout.LayoutParams(-1, dp(48)))
+        page.addView(section("ملفاتي"))
+        val files = apkLibraryDir.listFiles()?.filter { it.isFile && it.extension.equals("apk", true) }?.sortedByDescending { it.lastModified() }.orEmpty()
+        if (files.isEmpty()) {
+            page.addView(text("المكتبة فارغة حالياً. استورد ملف APK حتى يظهر هنا.", 13f, muted))
+        } else {
+            page.addView(text("${files.size} ملف APK محفوظ", 12f, muted))
+            files.forEach { file -> renderApkFile(file) }
+        }
+        page.addView(section("محرك التوقيع"))
+        page.addView(text("نقل محرك توقيع IPA وشهادات Apple يحتاج تكييفاً مستقلاً مع Android وبيئة NDK. هذا القسم لا يدّعي توقيع ملفات IPA أو تحويلها إلى APK.", 13f, Color.rgb(238, 190, 105)))
+    }
+
+    private fun renderApkFile(file: File) {
+        val item = card()
+        val info = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        val appInfo = info?.applicationInfo
+        val title = if (appInfo != null) appInfo.loadLabel(packageManager).toString() else file.nameWithoutExtension
+        val packageId = info?.packageName.orEmpty()
+        val version = if (info != null) {
+            if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else @Suppress("DEPRECATION") info.versionCode.toString()
+        } else "غير معروف"
+        item.addView(text(title, 16f, Color.WHITE, true))
+        item.addView(text(if (packageId.isBlank()) "تعذّر قراءة بيانات الحزمة" else packageId, 11f, muted))
+        item.addView(text("الإصدار: $version  •  الحجم: ${file.length() / 1024} KB", 12f, soft))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val details = Button(this).apply {
+            text = "تفاصيل"
+            isAllCaps = false
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle(title)
+                    .setMessage("اسم الملف: ${file.name}\nمعرّف الحزمة: ${packageId.ifBlank { "غير معروف" }}\nالإصدار: $version\nالمسار: مكتبة Xsign المحلية")
+                    .setPositiveButton("حسناً", null).show()
+            }
+        }
+        val remove = Button(this).apply {
+            text = "حذف"
+            isAllCaps = false
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("حذف الملف")
+                    .setMessage("هل تريد حذف ${file.name} من مكتبة Xsign؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        if (file.delete()) {
+                            Toast.makeText(this@MainActivity, "تم حذف الملف", Toast.LENGTH_SHORT).show()
+                            renderPage()
+                        } else Toast.makeText(this@MainActivity, "تعذّر حذف الملف", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        actions.addView(details, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(remove, LinearLayout.LayoutParams(0, dp(44), 1f))
+        item.addView(actions)
+        page.addView(item)
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != apkPickerRequest || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        io.execute {
+            try {
+                val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "imported.apk"
+                if (!displayName.endsWith(".apk", true)) throw IllegalArgumentException("Not an APK")
+                val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                var destination = File(apkLibraryDir, safeName)
+                if (destination.exists()) destination = File(apkLibraryDir, "${System.currentTimeMillis()}_$safeName")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(destination).use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Unable to read file")
+                if (destination.length() < 4 || packageManager.getPackageArchiveInfo(destination.absolutePath, 0) == null) {
+                    destination.delete()
+                    throw IllegalArgumentException("Invalid APK")
+                }
+                runOnUiThread {
+                    Toast.makeText(this, "تمت إضافة الملف إلى المكتبة", Toast.LENGTH_SHORT).show()
+                    if (selectedTab == Tab.SIGN) renderPage()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { Toast.makeText(this, "تعذّر استيراد الملف. تأكد أنه APK صالح.", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun renderCertificates() {
