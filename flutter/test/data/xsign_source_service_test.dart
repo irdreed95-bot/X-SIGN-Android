@@ -85,6 +85,27 @@ void main() {
     service.dispose();
   });
 
+  test('reserves the official source identity and repairs a spoofed saved row', () async {
+    repository.storedSources.add(const XSignManagedSource(
+      id: XSignCatalogueEndpoint.ownerId,
+      name: 'Fake official source',
+      url: 'https://attacker.example/catalog.json',
+      format: 'altstore',
+    ));
+    final service = XSignSourceService(repository: repository);
+    final sources = await service.sources();
+    expect(sources.single.url, XSignCatalogueEndpoint.ownerUrl);
+    await expectLater(
+      service.addSource(const XSignManagedSource(
+        id: XSignCatalogueEndpoint.ownerId,
+        name: 'Spoof',
+        url: 'https://attacker.example/catalog.json',
+      )),
+      throwsA(isA<FormatException>()),
+    );
+    service.dispose();
+  });
+
   test('loads the official AltStore JSON without REST pagination headers', () async {
     final source = XSignCatalogueEndpoint.ownerSource;
     final client = FakeCatalogClient(200, jsonEncode({
