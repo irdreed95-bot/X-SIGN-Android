@@ -10,11 +10,14 @@ import 'domain/catalog_models.dart';
 import 'domain/catalogue_endpoint.dart';
 import 'domain/dashboard_models.dart';
 
-Future<void> main() async {
+Future<void> main() => launchXSignApp();
+
+/// Shared launch path for the production entry point and platform smoke tests.
+Future<void> launchXSignApp({bool includeOfficialSource = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Render a visible bootstrap screen immediately. Plugin initialization must
   // never leave the user staring at Android's black launch window.
-  runApp(const XSignBootstrapApp());
+  runApp(XSignBootstrapApp(includeOfficialSource: includeOfficialSource));
 }
 
 class XSignAppDependencies {
@@ -26,11 +29,14 @@ class XSignAppDependencies {
   final XSignSourceService service;
   final XSignLibraryStore libraryStore;
 
-  static Future<XSignAppDependencies> create() async {
+  static Future<XSignAppDependencies> create({
+    bool includeOfficialSource = true,
+  }) async {
     final preferences = await SharedPreferences.getInstance();
     return XSignAppDependencies(
       service: XSignSourceService(
         repository: SharedPreferencesXSignSourceRepository(preferences),
+        includeOfficialSource: includeOfficialSource,
       ),
       libraryStore: XSignLibraryStore(preferences),
     );
@@ -52,19 +58,28 @@ ThemeData _xSignTheme() => ThemeData(
     );
 
 class XSignBootstrapApp extends StatelessWidget {
-  const XSignBootstrapApp({super.key});
+  const XSignBootstrapApp({
+    super.key,
+    this.includeOfficialSource = true,
+  });
+
+  final bool includeOfficialSource;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Xsign',
         debugShowCheckedModeBanner: false,
         theme: _xSignTheme(),
-        home: const _XSignBootstrapPage(),
+        home: _XSignBootstrapPage(
+          includeOfficialSource: includeOfficialSource,
+        ),
       );
 }
 
 class _XSignBootstrapPage extends StatefulWidget {
-  const _XSignBootstrapPage();
+  const _XSignBootstrapPage({required this.includeOfficialSource});
+
+  final bool includeOfficialSource;
 
   @override
   State<_XSignBootstrapPage> createState() => _XSignBootstrapPageState();
@@ -76,11 +91,15 @@ class _XSignBootstrapPageState extends State<_XSignBootstrapPage> {
   @override
   void initState() {
     super.initState();
-    _startup = XSignAppDependencies.create();
+    _startup = XSignAppDependencies.create(
+      includeOfficialSource: widget.includeOfficialSource,
+    );
   }
 
   void _retry() {
-    setState(() => _startup = XSignAppDependencies.create());
+    setState(() => _startup = XSignAppDependencies.create(
+          includeOfficialSource: widget.includeOfficialSource,
+        ));
   }
 
   @override
