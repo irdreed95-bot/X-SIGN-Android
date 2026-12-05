@@ -165,7 +165,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
         appBar: AppBar(
           title: Row(
             children: [
-              const Icon(Icons.hexagon_rounded, color: Color(0xFF6AAEFF)),
+              Image.asset('assets/xsign.png', width: 30, height: 30),
               const SizedBox(width: 9),
               const Text('X-SIGN', style: TextStyle(fontWeight: FontWeight.w800)),
               const Spacer(),
