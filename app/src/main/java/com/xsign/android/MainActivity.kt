@@ -253,8 +253,38 @@ class MainActivity : Activity() {
         page.addView(text("المطور: ${app.developer}", 13f, soft))
         page.addView(text("معرّف التطبيق: ${app.bundleId}", 11f, muted))
         page.addView(text("الإصدار الحالي: ${app.version}", 13f, soft))
+        val releaseNotes = app.raw.optString("versionDescription")
+        if (releaseNotes.isNotBlank()) {
+            page.addView(section("ما الجديد"))
+            page.addView(text(releaseNotes, 13f, Color.WHITE))
+        }
         page.addView(section("حول التطبيق"))
         page.addView(text(app.description.ifBlank { "لا يوجد وصف إضافي لهذا التطبيق." }, 14f, Color.WHITE))
+        val screenshots = app.raw.optJSONArray("screenshotURLs")
+            ?: app.raw.optJSONObject("screenshots")?.optJSONArray("iphone")
+            ?: app.raw.optJSONObject("screenshots")?.optJSONArray("iPhone")
+        if (screenshots != null && screenshots.length() > 0) {
+            page.addView(section("لقطات الشاشة"))
+            val strip = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            val images = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (i in 0 until screenshots.length()) {
+                val imageUrl = screenshots.optString(i)
+                if (!imageUrl.startsWith("https://")) continue
+                val preview = ImageView(this).apply {
+                    setBackgroundColor(surface)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+                images.addView(preview, LinearLayout.LayoutParams(dp(150), dp(270)).apply { marginEnd = dp(10) })
+                loadIcon(imageUrl, preview)
+            }
+            strip.addView(images)
+            page.addView(strip, LinearLayout.LayoutParams(-1, dp(280)))
+        }
+        page.addView(section("معلومات التطبيق"))
+        if (app.category.isNotBlank()) page.addView(text("التصنيف: ${app.category}", 12f, soft))
+        val size = app.raw.optLong("size", 0L)
+        if (size > 0L) page.addView(text("الحجم: ${android.text.format.Formatter.formatFileSize(this, size)}", 12f, soft))
+        if (app.sourceName.isNotBlank()) page.addView(text("المصدر: ${app.sourceName}", 12f, soft))
         page.addView(section("الإصدارات"))
         val versions = app.raw.optJSONArray("versions")
         if (versions == null || versions.length() == 0) {
