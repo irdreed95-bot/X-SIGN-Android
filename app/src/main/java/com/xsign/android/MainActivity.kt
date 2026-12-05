@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private var activeCode: String? = null
     private var activeExpiry = 0L
     private lateinit var page: LinearLayout
+    private lateinit var bottomNav: LinearLayout
     private lateinit var searchInput: EditText
     private lateinit var subscriptionStatus: TextView
     private lateinit var codeInput: EditText
@@ -87,52 +88,127 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(12))
+            setPadding(dp(22), dp(18), dp(22), dp(12))
+            setBackgroundColor(bg)
         }
-        header.addView(text("XSIGN", 31f, Color.WHITE, true))
-        header.addView(text("APP STORE  •  SIGNING", 11f, muted))
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.RIGHT
+        }
+        brand.addView(text("XSIGN", 32f, Color.WHITE, false).apply {
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            gravity = Gravity.RIGHT
+            letterSpacing = 0.02f
+        })
+        brand.addView(text("APP STORE   •   SIGNING", 11f, muted).apply {
+            gravity = Gravity.RIGHT
+            letterSpacing = 0.04f
+        })
+        brandRow.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val settings = TextView(this).apply {
+            text = "⚙"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            setOnClickListener { selectedTab = Tab.SETTINGS; renderPage() }
+        }
+        brandRow.addView(settings, LinearLayout.LayoutParams(dp(42), dp(48)))
+        header.addView(brandRow)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(2))
+        }
         val refresh = Button(this).apply {
             text = "تحديث المصادر"
             isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.rgb(20, 23, 29))
+            setBackgroundColor(0xFFD9DADA.toInt())
             setOnClickListener { loadCatalogues() }
         }
-        header.addView(refresh)
+        actions.addView(refresh, LinearLayout.LayoutParams(-1, dp(48)))
+        header.addView(actions)
         root.addView(header)
-
-        val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(4), dp(12), dp(8)) }
-        Tab.values().forEach { tab ->
-            val b = Button(this).apply {
-                this.text = tab.title
-                isAllCaps = false
-                textSize = 12f
-                setTextColor(if (tab == selectedTab) Color.WHITE else muted)
-                setBackgroundColor(if (tab == selectedTab) accent else surface)
-                setPadding(dp(10), 0, dp(10), 0)
-                setOnClickListener { selectedTab = tab; renderPage() }
-            }
-            nav.addView(b, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(6) })
-        }
-        navScroll.addView(nav)
-        root.addView(navScroll)
 
         val divider = View(this).apply { setBackgroundColor(line) }
         root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
-        val scroller = ScrollView(this).apply { isFillViewport = true }
+
+        val scroller = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(28))
+            setPadding(dp(20), dp(20), dp(20), dp(24))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         scroller.addView(page)
         root.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setBackgroundColor(surface)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+        root.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(62)))
         setContentView(root)
+        renderBottomNav()
         renderPage()
     }
 
+    private fun renderBottomNav() {
+        if (!::bottomNav.isInitialized) return
+        bottomNav.removeAllViews()
+        val primaryTabs = listOf(Tab.TODAY, Tab.GAMES, Tab.APPS, Tab.SIGN, Tab.SEARCH)
+        primaryTabs.forEach { tab ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(4), dp(2), dp(3))
+                setBackgroundColor(if (selectedTab == tab) 0xFF263A5B.toInt() else surface)
+                setOnClickListener { selectedTab = tab; renderPage() }
+            }
+            val symbol = when (tab) {
+                Tab.TODAY -> "⌂"
+                Tab.GAMES -> "◇"
+                Tab.APPS -> "▦"
+                Tab.SIGN -> "✎"
+                Tab.SEARCH -> "⌕"
+                else -> ""
+            }
+            item.addView(TextView(this).apply {
+                text = symbol
+                textSize = 19f
+                gravity = Gravity.CENTER
+                setTextColor(if (selectedTab == tab) accent else muted)
+            })
+            item.addView(TextView(this).apply {
+                text = tab.title
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(if (selectedTab == tab) Color.WHITE else muted)
+                maxLines = 1
+            })
+            bottomNav.addView(item, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            })
+        }
+    }
     private fun renderPage() {
+        renderBottomNav()
         page.removeAllViews()
         when (selectedTab) {
             Tab.TODAY -> renderToday()
