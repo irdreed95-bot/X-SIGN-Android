@@ -474,7 +474,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
                       ),
                       IconButton(
                         tooltip: 'حذف',
-                        onPressed: source.id == XSignCatalogueEndpoint.ownerId
+                        onPressed: XSignCatalogueEndpoint.isProtectedId(source.id)
                             ? null
                             : () => _removeSource(source),
                         icon: const Icon(Icons.delete_outline),
