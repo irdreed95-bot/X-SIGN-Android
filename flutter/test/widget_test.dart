@@ -41,7 +41,7 @@ void main() {
     expect(find.bySemanticsLabel('التوقيع'), findsOneWidget);
     expect(find.bySemanticsLabel('بحث'), findsOneWidget);
 
-    await tester.tap(find.text('التوقيع'));
+    await tester.tap(find.bySemanticsLabel('التوقيع'));
     await tester.pumpAndSettle();
     expect(find.text('مكتبة التوقيع'), findsOneWidget);
 
