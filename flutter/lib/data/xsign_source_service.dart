@@ -103,8 +103,18 @@ class XSignSourceService {
   Future<List<XSignManagedSource>> sources() async {
     final current = await repository.readSources();
     if (!includeOfficialSource) return current;
-    if (current.any((source) => source.id == XSignCatalogueEndpoint.ownerId)) {
-      return current;
+    final ownerIndex = current.indexWhere(
+      (source) => source.id == XSignCatalogueEndpoint.ownerId,
+    );
+    if (ownerIndex >= 0) {
+      final existing = current[ownerIndex];
+      if (existing.url == XSignCatalogueEndpoint.ownerUrl &&
+          existing.format == 'altstore') {
+        return current;
+      }
+      final repaired = [...current]..[ownerIndex] = XSignCatalogueEndpoint.ownerSource;
+      await repository.writeSources(repaired);
+      return repaired;
     }
     final seeded = [XSignCatalogueEndpoint.ownerSource, ...current];
     await repository.writeSources(seeded);
@@ -112,6 +122,9 @@ class XSignSourceService {
   }
 
   Future<void> addSource(XSignManagedSource source) async {
+    if (source.id == XSignCatalogueEndpoint.ownerId) {
+      throw const FormatException('هذا المعرّف محجوز للسورس الرسمي.');
+    }
     if (source.id.trim().isEmpty ||
         source.name.trim().isEmpty ||
         source.safeUri == null) {
