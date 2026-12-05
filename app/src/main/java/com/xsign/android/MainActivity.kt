@@ -3,6 +3,7 @@ package com.xsign.android
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -14,6 +15,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -49,10 +51,14 @@ class MainActivity : Activity() {
     )
 
     private val io = Executors.newSingleThreadExecutor()
-    private val sourceUrls = listOf(
+    private val defaultSourceUrls = listOf(
         "https://raw.githubusercontent.com/irdreed95-bot/X-SIGN-Android/main/public/sources/ipasoon.json",
         "https://raw.githubusercontent.com/irdreed95-bot/X-SIGN-Android/main/app-repo.json"
     )
+    private fun sourceUrls(): List<String> {
+        val saved = getSharedPreferences("xsign", MODE_PRIVATE).getStringSet("sources", emptySet()).orEmpty()
+        return (defaultSourceUrls + saved).distinct()
+    }
     private var allApps: List<StoreApp> = emptyList()
     private var selectedTab = Tab.TODAY
     private var activeCode: String? = null
@@ -83,6 +89,12 @@ class MainActivity : Activity() {
         }
         header.addView(text("XSIGN", 31f, Color.WHITE, true))
         header.addView(text("APP STORE  •  SIGNING", 11f, muted))
+        val refresh = Button(this).apply {
+            text = "تحديث المصادر"
+            isAllCaps = false
+            setOnClickListener { loadCatalogues() }
+        }
+        header.addView(refresh)
         root.addView(header)
 
         val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -207,9 +219,15 @@ class MainActivity : Activity() {
     private fun renderAppCards(apps: List<StoreApp>, target: LinearLayout = page) {
         apps.forEach { app ->
             val item = card()
-            val title = text(app.name, 16f, Color.WHITE, true)
-            item.addView(title)
-            if (app.subtitle.isNotBlank()) item.addView(text(app.subtitle, 12f, muted))
+            val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val icon = ImageView(this).apply { setBackgroundColor(bg); scaleType = ImageView.ScaleType.CENTER_CROP }
+            heading.addView(icon, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) })
+            val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+            titleBox.addView(text(app.name, 16f, Color.WHITE, true))
+            if (app.subtitle.isNotBlank()) titleBox.addView(text(app.subtitle, 12f, muted))
+            heading.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(heading)
+            loadIcon(app.iconUrl, icon)
             item.addView(text("${app.developer.ifBlank { "مطور غير محدد" }}  •  ${app.version.ifBlank { "إصدار غير محدد" }}", 11f, soft))
             if (app.description.isNotBlank()) item.addView(text(app.description.take(170), 12f, muted))
             val open = Button(this).apply {
@@ -292,7 +310,34 @@ class MainActivity : Activity() {
         page.addView(subscriptionStatus)
         page.addView(section("حول Xsign"))
         page.addView(text("XSIGN  •  Android preview", 13f, muted))
-        page.addView(text("مصادر التطبيقات: كتالوج IPA BLACK العام ومستودع Feather العام.", 12f, muted))
+        page.addView(text("عدد المصادر النشطة: " + sourceUrls().size, 12f, muted))
+        val addSource = Button(this).apply {
+            text = "إضافة مصدر JSON"
+            isAllCaps = false
+            setOnClickListener { promptAddSource() }
+        }
+        page.addView(addSource, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        page.addView(section("إدارة المصادر"))
+        sourceUrls().forEach { source ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(text(source.substringAfterLast('/'), 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+            if (source !in defaultSourceUrls) {
+                val remove = Button(this).apply {
+                    text = "حذف"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val prefs = getSharedPreferences("xsign", MODE_PRIVATE)
+                        val updated = prefs.getStringSet("sources", emptySet()).orEmpty().toMutableSet()
+                        updated.remove(source)
+                        prefs.edit().putStringSet("sources", updated).apply()
+                        loadCatalogues()
+                        renderPage()
+                    }
+                }
+                row.addView(remove)
+            }
+            page.addView(row)
+        }
     }
 
     private fun subscriptionLabel(): String =
@@ -335,7 +380,7 @@ class MainActivity : Activity() {
         io.execute {
             val collected = mutableListOf<StoreApp>()
             val errors = mutableListOf<String>()
-            sourceUrls.forEachIndexed { index, sourceUrl ->
+            sourceUrls().forEachIndexed { index, sourceUrl ->
                 try {
                     val root = getJson(sourceUrl)
                     val apps = root.optJSONArray("apps") ?: JSONArray()
@@ -378,6 +423,54 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun loadIcon(url: String, target: ImageView) {
+        if (!url.startsWith("https://")) return
+        io.execute {
+            try {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 15000
+                val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                if (bitmap != null) runOnUiThread { target.setImageBitmap(bitmap) }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun promptAddSource() {
+        val field = EditText(this).apply {
+            hint = "https://example.com/source.json"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("إضافة مصدر تطبيقات")
+            .setMessage("أدخل رابط AltStore / AltSource JSON موثوقاً.")
+            .setView(field)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("إضافة") { _, _ ->
+                val candidate = field.text.toString().trim()
+                if (!candidate.startsWith("https://")) {
+                    Toast.makeText(this, "يجب أن يبدأ الرابط بـ https://", Toast.LENGTH_LONG).show()
+                } else {
+                    io.execute {
+                        try {
+                            val json = getJson(candidate)
+                            if (!json.has("apps") || json.optJSONArray("apps") == null) throw IllegalArgumentException("Invalid source")
+                            val prefs = getSharedPreferences("xsign", MODE_PRIVATE)
+                            val updated = prefs.getStringSet("sources", emptySet()).orEmpty().toMutableSet()
+                            updated.add(candidate)
+                            prefs.edit().putStringSet("sources", updated).apply()
+                            runOnUiThread { loadCatalogues(); renderPage() }
+                        } catch (_: Exception) {
+                            runOnUiThread { Toast.makeText(this, "المصدر غير صالح أو تعذّر الوصول إليه.", Toast.LENGTH_LONG).show() }
+                        }
+                    }
+                }
+            }.show()
     }
 
     private fun getJson(endpoint: String): JSONObject {
