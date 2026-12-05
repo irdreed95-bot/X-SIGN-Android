@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -63,13 +64,28 @@ class SharedPreferencesXSignSourceRepository
   String _catalogKey(String sourceId) =>
       _catalogPrefix + base64Url.encode(utf8.encode(sourceId));
 
+  static const _compressedPrefix = 'xsign-gzip-v1:';
+
   @override
-  Future<String?> readCatalog(String sourceId) async =>
-      preferences.getString(_catalogKey(sourceId));
+  Future<String?> readCatalog(String sourceId) async {
+    final stored = preferences.getString(_catalogKey(sourceId));
+    if (stored == null || !stored.startsWith(_compressedPrefix)) return stored;
+    try {
+      final compressed = base64Decode(stored.substring(_compressedPrefix.length));
+      return utf8.decode(gzip.decode(compressed), allowMalformed: false);
+    } on FormatException {
+      return null;
+    }
+  }
 
   @override
   Future<void> writeCatalog(String sourceId, String json) async {
-    await preferences.setString(_catalogKey(sourceId), json);
+    final bytes = utf8.encode(json);
+    final compressed = gzip.encode(bytes);
+    final stored = compressed.length < bytes.length
+        ? _compressedPrefix + base64Encode(compressed)
+        : json;
+    await preferences.setString(_catalogKey(sourceId), stored);
   }
 }
 
