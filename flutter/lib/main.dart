@@ -275,9 +275,28 @@ class _XSignHomePageState extends State<XSignHomePage> {
     await _loadLibrary();
   }
 
-  List<XSignCatalogApp> get _allApps => _catalogs.values
-      .expand((catalog) => catalog.apps)
-      .toList(growable: false);
+  List<XSignCatalogApp> get _allApps {
+    final seen = <String>{};
+    final result = <XSignCatalogApp>[];
+    for (final catalog in _catalogs.values) {
+      for (final app in catalog.apps) {
+        final key = app.bundleIdentifier?.trim().toLowerCase();
+        final identity = key == null || key.isEmpty ? app.catalogId : key;
+        if (seen.add(identity)) result.add(app);
+      }
+    }
+    return result;
+  }
+
+  List<XSignCatalogApp> get _todayApps {
+    final items = [..._allApps];
+    items.sort((a, b) {
+      final aDate = a.versions.isEmpty ? '' : (a.versions.first.date ?? '');
+      final bDate = b.versions.isEmpty ? '' : (b.versions.first.date ?? '');
+      return bDate.compareTo(aDate);
+    });
+    return items.take(12).toList(growable: false);
+  }
 
   Future<void> _addSource() async {
     final result = await showDialog<XSignManagedSource>(
@@ -379,28 +398,26 @@ class _XSignHomePageState extends State<XSignHomePage> {
           children: [
             _catalogPage(
               title: 'اليوم',
-              apps: _allApps,
+              apps: _todayApps,
               emptyTitle: 'مكتبتك بانتظار السورسات',
-              emptyMessage: 'أضف سورس HTTPS لعرض التطبيقات والألعاب المنشورة فيه.',
+              emptyMessage: 'سيظهر هنا أحدث ما نُشر في السورسات الرسمية.',
             ),
             _catalogPage(
               title: 'الألعاب',
-              apps: _allApps.where((app) => app.isGame == true).toList(),
+              apps: _allApps.where((app) => app.isGame == true).toList(growable: false),
               emptyTitle: 'لا توجد ألعاب بعد',
               emptyMessage: 'ستظهر الألعاب عندما يجلب التطبيق بيانات السورسات.',
             ),
-            _sourcesPage(),
+            _catalogPage(
+              title: 'التطبيقات',
+              apps: _allApps.where((app) => app.isGame != true).toList(growable: false),
+              emptyTitle: 'لا توجد تطبيقات بعد',
+              emptyMessage: 'ستظهر التطبيقات عندما يجلب التطبيق بيانات السورسات.',
+            ),
             _libraryPage(),
             _searchPage(),
           ],
         ),
-        floatingActionButton: _selectedIndex == 2
-            ? FloatingActionButton(
-                onPressed: _addSource,
-                tooltip: 'إضافة سورس',
-                child: const Icon(Icons.add),
-              )
-            : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: _selectedIndex,
           onDestinationSelected: (index) =>
@@ -465,16 +482,21 @@ class _XSignHomePageState extends State<XSignHomePage> {
     }
     return RefreshIndicator(
       onRefresh: _refreshAll,
-      child: ListView(
+      child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-        children: [
-          _SectionHeading(title: title, count: apps.length),
-          const SizedBox(height: 12),
-          for (final app in apps) ...[
-            _CatalogAppTile(app: app),
-            const SizedBox(height: 10),
-          ],
-        ],
+        itemCount: apps.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _SectionHeading(title: title, count: apps.length),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _CatalogAppTile(app: apps[index - 1]),
+          );
+        },
       ),
     );
   }
