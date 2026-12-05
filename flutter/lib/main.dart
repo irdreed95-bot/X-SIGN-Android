@@ -680,6 +680,95 @@ class _XSignHomePageState extends State<XSignHomePage> {
     );
   }
 
+  void _showSourcesManager() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setModalState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * 0.72,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('إدارة السورسات',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 8),
+                    const Text('السورسات الرسمية محمية ولا يمكن حذفها.'),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: _sources.length,
+                        itemBuilder: (context, index) {
+                          final source = _sources[index];
+                          final protected =
+                              XSignCatalogueEndpoint.isProtectedId(source.id);
+                          return Card(
+                            child: ListTile(
+                              title: Text(source.name),
+                              subtitle: Text(
+                                source.url,
+                                textDirection: TextDirection.ltr,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'تحديث',
+                                    onPressed: _refreshing
+                                        ? null
+                                        : () async {
+                                            await _refreshSource(source);
+                                            if (sheetContext.mounted) {
+                                              setModalState(() {});
+                                            }
+                                          },
+                                    icon: const Icon(Icons.refresh),
+                                  ),
+                                  IconButton(
+                                    tooltip: protected ? 'سورس رسمي محمي' : 'حذف',
+                                    onPressed: protected
+                                        ? null
+                                        : () async {
+                                            await _removeSource(source);
+                                            if (sheetContext.mounted) {
+                                              setModalState(() {});
+                                            }
+                                          },
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _addSource();
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('إضافة سورس'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showSettings() {
     showModalBottomSheet<void>(
       context: context,
@@ -700,6 +789,15 @@ class _XSignHomePageState extends State<XSignHomePage> {
                   leading: Icon(Icons.info_outline),
                   title: Text('حول X-SIGN'),
                   subtitle: Text('نسخة Flutter قيد نقل الوظائف الأصلية.'),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.source_outlined),
+                  title: const Text('إدارة السورسات'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showSourcesManager();
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
