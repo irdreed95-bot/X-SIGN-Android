@@ -31,18 +31,20 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - Ported public REST catalogue parsing and normalization in `flutter/lib/domain/xsign_rest_source.dart`, including safe URL checks, hidden/paid filtering, release links, duplicate detection, numeric app/game types, and content-range pagination checks.
 - Added typed catalogue app, release, and category models in `flutter/lib/domain/catalog_models.dart`.
 - Added persistent source management and refresh behavior in `flutter/lib/data/xsign_source_service.dart`. A failed refresh retains and returns the last valid cached catalogue instead of replacing it with partial data.
+- Ported the original imported-app, signed-app, certificate metadata, and source-provenance record shapes in `flutter/lib/domain/library_models.dart`.
+- Added a JSON-backed library store in `flutter/lib/data/xsign_library_store.dart`, including imported/signed records, certificate metadata, provenance, and the original nullification behavior when a certificate is deleted. Certificate passwords are not stored in this ordinary preferences store; secure secret/file handling remains unimplemented.
 - Ported the original signing-options defaults and JSON wire keys in `flutter/lib/domain/signing_options.dart`, with a SharedPreferences store in `flutter/lib/data/xsign_signing_options_store.dart`.
 - Added an initial working Flutter navigation/catalogue UI in `flutter/lib/main.dart`, including source add/remove/refresh, Today/Games/Search lists, and catalogue details. Signing/import/install operations are deliberately marked incomplete rather than simulated.
 - Reused the exact original icon blob at `flutter/assets/xsign.png`.
 - Added GitHub Actions analysis and test workflow at `.github/workflows/flutter-port.yml`.
-- Added domain, data-service, options-store, and widget tests. A remote Flutter analysis run succeeded and the domain/widget test step passed after fixing a boolean game-type mapping issue.
+- Added domain, data-service, options-store, library-store, and widget tests. Remote Flutter analysis and test jobs have passed for the completed source, catalogue, options, and library-model slices; the latest library-store run is still being checked.
 
 ## Remaining port stages
 
 - [ ] Reconcile all remote dashboard, source-selection, update, and protected-source policy models against the complete Swift definitions.
 - [ ] Port the complete Today editorial feed, app-store metadata, categories, app details, and search behavior.
-- [ ] Port settings/options screens and all settings migrations.
-- [ ] Implement persistent imported/signed-app and certificate records.
+- [ ] Port settings/options screens and all settings migrations (the underlying options model/store is in place).
+- [ ] Complete imported/signed-app and certificate persistence, including secure certificate-password storage and private file handling (metadata records/store are in place).
 - [ ] Port downloads, archive inspection, certificate parsing, and signing workflows behind platform interfaces.
 - [ ] Implement Android-native package inspection/signing/install adapters and clearly document features that cannot be reproduced on Android.
 - [ ] Rebuild the remaining screens and match original visual design, typography, spacing, navigation, and interactions.
