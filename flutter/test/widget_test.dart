@@ -24,7 +24,10 @@ void main() {
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
-    final service = XSignSourceService(repository: _MemoryRepository());
+    final service = XSignSourceService(
+      repository: _MemoryRepository(),
+      includeOfficialSource: false,
+    );
     final library = XSignLibraryStore(preferences);
     await tester.pumpWidget(
       XSignApp(service: service, libraryStore: library),
