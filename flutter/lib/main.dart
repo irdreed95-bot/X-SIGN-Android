@@ -7,6 +7,7 @@ import 'data/xsign_source_service.dart';
 import 'data/xsign_library_store.dart';
 import 'domain/library_models.dart';
 import 'domain/catalog_models.dart';
+import 'domain/catalogue_endpoint.dart';
 import 'domain/dashboard_models.dart';
 
 Future<void> main() async {
@@ -210,6 +211,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
       _sources = sources;
       _loadingSources = false;
     });
+    await _refreshAll();
   }
 
   Future<void> _loadLibrary() async {
@@ -472,7 +474,9 @@ class _XSignHomePageState extends State<XSignHomePage> {
                       ),
                       IconButton(
                         tooltip: 'حذف',
-                        onPressed: () => _removeSource(source),
+                        onPressed: source.id == XSignCatalogueEndpoint.ownerId
+                            ? null
+                            : () => _removeSource(source),
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ],
