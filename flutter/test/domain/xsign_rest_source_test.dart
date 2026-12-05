@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:x_sign/domain/xsign_rest_source.dart';
 
@@ -97,4 +99,70 @@ void main() {
       expect(XSignPageRange.tryParse('0-9'), isNull);
     });
   });
+
+  group('XSignRestSourceFetcher', () {
+    test('fetches and verifies consecutive content ranges', () async {
+      final requests = <Uri>[];
+      final result = await XSignRestSourceFetcher.fetch(
+        Uri.parse('https://catalog.example/rest/apps?select=*'),
+        requestPage: (uri, headers) async {
+          requests.add(uri);
+          expect(headers['Prefer'], 'count=exact');
+          if (requests.length == 1) {
+            return XSignRestPageResponse(
+              statusCode: 200,
+              contentRange: '0-0/1',
+              bodyBytes: utf8.encode('[{"id":"one","name":"One","url":"https://cdn.example/one.ipa"}]'),
+            );
+          }
+          fail('A single-row catalogue should complete in one request.');
+        },
+      );
+      expect(requests, hasLength(1));
+      expect(requests.single.queryParameters['limit'], '250');
+      expect(requests.single.queryParameters['offset'], '0');
+      expect(requests.single.queryParameters['order'], 'id.asc');
+      expect((result['apps'] as List), hasLength(1));
+    });
+
+    test('does not accept incomplete or duplicated pages', () async {
+      await expectLater(
+        XSignRestSourceFetcher.fetch(
+          Uri.parse('https://catalog.example/apps'),
+          requestPage: (uri, headers) async => XSignRestPageResponse(
+            statusCode: 200,
+            contentRange: '1-1/2',
+            bodyBytes: utf8.encode('[{"id":"one","name":"One","url":"https://cdn.example/one.ipa"}]'),
+          ),
+        ),
+        throwsA(isA<XSignRestSourceException>()),
+      );
+    });
+
+    test('preserves previous-catalogue safety on HTTP denial and byte limits', () async {
+      await expectLater(
+        XSignRestSourceFetcher.fetch(
+          Uri.parse('https://catalog.example/apps'),
+          requestPage: (uri, headers) async => const XSignRestPageResponse(
+            statusCode: 403,
+            bodyBytes: [],
+          ),
+        ),
+        throwsA(isA<XSignRestSourceException>()),
+      );
+      await expectLater(
+        XSignRestSourceFetcher.fetch(
+          Uri.parse('https://catalog.example/apps'),
+          maximumBytes: 4,
+          requestPage: (uri, headers) async => XSignRestPageResponse(
+            statusCode: 200,
+            contentRange: '0-0/1',
+            bodyBytes: utf8.encode('[{"id":"one"}]'),
+          ),
+        ),
+        throwsA(isA<XSignRestSourceException>()),
+      );
+    });
+  });
+
 }
