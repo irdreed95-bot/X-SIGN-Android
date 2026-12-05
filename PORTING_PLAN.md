@@ -43,6 +43,7 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - Added GitHub Actions analysis, unit/widget tests, Android debug APK build, and APK artifact workflow at `.github/workflows/flutter-port.yml`.
 - Added an Android emulator launch smoke test at `flutter/integration_test/app_launch_test.dart` to catch the black-screen/early-exit behavior shown in the supplied recording.
 - Changed app startup to render a branded bootstrap immediately and show a retryable error screen if platform storage initialization fails, instead of leaving Android on a blank launch window.
+- Corrected the Android build workflow so the application ID changes without changing the Gradle namespace; the generated `MainActivity.kt` package and manifest activity name must remain aligned. This mismatch was a credible cause of the black-screen/early-exit recording and is now covered by the emulator launch test.
 - Added domain, data-service, options-store, library-store, and widget tests. Remote Flutter analysis and test jobs have passed for the source, catalogue, options, library-model, library-store, navigation, secure-secret-store, and private-file-store slices. The certificate-selection tests are included in the latest remote analysis/test run.
 
 ## Remaining port stages
