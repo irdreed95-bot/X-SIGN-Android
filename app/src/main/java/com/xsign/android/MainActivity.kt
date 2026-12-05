@@ -22,7 +22,6 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val pickApk = 41
     private val saveApk = 42
     private var activeCode: String? = null
     private var pendingAppId: String? = null
@@ -32,7 +31,6 @@ class MainActivity : Activity() {
     private var isEntitled = false
     private lateinit var statusText: TextView
     private lateinit var codeInput: EditText
-    private lateinit var downloadButton: Button
     private lateinit var selectedInfo: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,20 +76,6 @@ class MainActivity : Activity() {
         root.addView(statusText)
 
         root.addView(section("التنزيل"))
-        downloadButton = Button(this).apply {
-            text = "اختر تطبيقاً من الكتالوج للتنزيل"
-            isAllCaps = false
-            isEnabled = false
-            alpha = 0.55f
-            setOnClickListener {
-                if (!isEntitled) {
-                    Toast.makeText(this@MainActivity, "فعّل اشتراكك أولاً", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this@MainActivity, "اختر زر تنزيل بجانب التطبيق", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        root.addView(downloadButton, LinearLayout.LayoutParams(-1, dp(54)))
         selectedInfo = label("لا يوجد ملف محدد", 13f, Color.rgb(167, 180, 201))
         root.addView(selectedInfo)
         root.addView(section("ملاحظة"))
@@ -123,8 +107,6 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     isEntitled = ok && expiry > System.currentTimeMillis() / 1000L
                     activeCode = if (isEntitled) code else null
-                    downloadButton.isEnabled = isEntitled
-                    downloadButton.alpha = if (isEntitled) 1f else 0.55f
                     statusText.text = if (isEntitled) {
                         val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(expiry * 1000L))
                         "الاشتراك فعّال • " + response.optString("plan") + " • ينتهي " + date
@@ -294,9 +276,6 @@ class MainActivity : Activity() {
             val appId = pendingAppId ?: return
             selectedInfo.text = "جارٍ تنزيل: " + pendingTitle
             downloadApp(appId, uri)
-        } else if (requestCode == pickApk && resultCode == RESULT_OK) {
-            val uri: Uri = data?.data ?: return
-            selectedInfo.text = "تم اختيار: " + (queryName(uri) ?: "APK")
         }
     }
 
