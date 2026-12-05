@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/xsign_source_service.dart';
+import 'data/xsign_library_store.dart';
+import 'domain/library_models.dart';
 import 'domain/catalog_models.dart';
 import 'domain/dashboard_models.dart';
 
@@ -13,13 +15,15 @@ Future<void> main() async {
   final service = XSignSourceService(
     repository: SharedPreferencesXSignSourceRepository(preferences),
   );
-  runApp(XSignApp(service: service));
+  final libraryStore = XSignLibraryStore(preferences);
+  runApp(XSignApp(service: service, libraryStore: libraryStore));
 }
 
 class XSignApp extends StatelessWidget {
-  const XSignApp({super.key, required this.service});
+  const XSignApp({super.key, required this.service, required this.libraryStore});
 
   final XSignSourceService service;
+  final XSignLibraryStore libraryStore;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -38,14 +42,15 @@ class XSignApp extends StatelessWidget {
             margin: EdgeInsets.zero,
           ),
         ),
-        home: XSignHomePage(service: service),
+        home: XSignHomePage(service: service, libraryStore: libraryStore),
       );
 }
 
 class XSignHomePage extends StatefulWidget {
-  const XSignHomePage({super.key, required this.service});
+  const XSignHomePage({super.key, required this.service, required this.libraryStore});
 
   final XSignSourceService service;
+  final XSignLibraryStore libraryStore;
 
   @override
   State<XSignHomePage> createState() => _XSignHomePageState();
@@ -54,6 +59,10 @@ class XSignHomePage extends StatefulWidget {
 class _XSignHomePageState extends State<XSignHomePage> {
   int _selectedIndex = 0;
   bool _loadingSources = true;
+  bool _loadingLibrary = true;
+  List<XSignImportedAppRecord> _importedApps = const [];
+  List<XSignSignedAppRecord> _signedApps = const [];
+  List<XSignCertificateRecord> _certificates = const [];
   bool _refreshing = false;
   List<XSignManagedSource> _sources = const [];
   final Map<String, XSignCatalog> _catalogs = {};
@@ -72,6 +81,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
   void initState() {
     super.initState();
     _loadSources();
+    _loadLibrary();
   }
 
   Future<void> _loadSources() async {
@@ -81,6 +91,31 @@ class _XSignHomePageState extends State<XSignHomePage> {
       _sources = sources;
       _loadingSources = false;
     });
+  }
+
+  Future<void> _loadLibrary() async {
+    final values = await Future.wait([
+      widget.libraryStore.importedApps(),
+      widget.libraryStore.signedApps(),
+      widget.libraryStore.certificates(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _importedApps = values[0] as List<XSignImportedAppRecord>;
+      _signedApps = values[1] as List<XSignSignedAppRecord>;
+      _certificates = values[2] as List<XSignCertificateRecord>;
+      _loadingLibrary = false;
+    });
+  }
+
+  Future<void> _deleteImported(XSignImportedAppRecord app) async {
+    await widget.libraryStore.deleteImported(app.uuid);
+    await _loadLibrary();
+  }
+
+  Future<void> _deleteSigned(XSignSignedAppRecord app) async {
+    await widget.libraryStore.deleteSigned(app.uuid);
+    await _loadLibrary();
   }
 
   List<XSignCatalogApp> get _allApps => _catalogs.values
@@ -348,12 +383,52 @@ class _XSignHomePageState extends State<XSignHomePage> {
     );
   }
 
-  Widget _libraryPage() => const _EmptyState(
+  Widget _libraryPage() {
+    if (_loadingLibrary) return const Center(child: CircularProgressIndicator());
+    if (_importedApps.isEmpty && _signedApps.isEmpty) {
+      return const _EmptyState(
         icon: Icons.folder_special_outlined,
         title: 'مكتبة التوقيع',
         message:
-            'تم تجهيز إدارة السورسات والكتالوج. نقل استيراد IPA والتوقيع والتثبيت يحتاج طبقة نظام مستقلة لكل منصة، ولم يتم تفعيلها بعد.',
+            'ستظهر هنا التطبيقات المستوردة والنسخ الموقّعة. استيراد الحزم والتوقيع الفعلي يحتاجان إلى محرك النظام الخاص بالمنصة.',
       );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        _SectionHeading(title: 'التطبيقات المستوردة', count: _importedApps.length),
+        for (final app in _importedApps)
+          Card(
+            child: ListTile(
+              title: Text(app.name),
+              subtitle: Text('${app.identifier} • ${app.version}', textDirection: TextDirection.ltr),
+              trailing: IconButton(
+                tooltip: 'حذف',
+                onPressed: () => _deleteImported(app),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ),
+          ),
+        const SizedBox(height: 16),
+        _SectionHeading(title: 'النسخ الموقّعة', count: _signedApps.length),
+        for (final app in _signedApps)
+          Card(
+            child: ListTile(
+              title: Text(app.name),
+              subtitle: Text('${app.identifier} • ${app.version}', textDirection: TextDirection.ltr),
+              trailing: IconButton(
+                tooltip: 'حذف',
+                onPressed: () => _deleteSigned(app),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Text('الشهادات المحفوظة: ${_certificates.length}',
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
 
   Widget _searchPage() {
     final query = _search.trim().toLowerCase();
