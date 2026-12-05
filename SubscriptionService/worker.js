@@ -28,6 +28,42 @@ export default {
     }});
     if (url.pathname === "/health" && request.method === "GET") return json({ service: "xsign-subscriptions", status: "ok" });
 
+    if (url.pathname === "/v1/catalog" && request.method === "GET") {
+      const rows = await env.DB.prepare(`
+        SELECT app_id, title, description, version, package_name
+        FROM app_catalog WHERE enabled = 1 ORDER BY title COLLATE NOCASE
+      `).all();
+      return json({ apps: rows.results || [] });
+    }
+
+    if (url.pathname === "/v1/download" && request.method === "POST") {
+      const data = await body(request);
+      const code = typeof data?.code === "string" ? data.code.trim().toUpperCase() : "";
+      const deviceId = typeof data?.deviceId === "string" ? data.deviceId.trim() : "";
+      const appId = typeof data?.appId === "string" ? data.appId.trim() : "";
+      if (!code || !deviceId || !appId) return json({ error: "invalid_request" }, 400);
+      const now = seconds();
+      const license = await env.DB.prepare(`
+        SELECT expires_at, revoked_at, device_id FROM licenses WHERE code_hash = ?
+      `).bind(await digest(code)).first();
+      if (!license || license.revoked_at || license.device_id !== deviceId || !license.expires_at || license.expires_at <= now)
+        return json({ error: "subscription_required" }, 403);
+      const app = await env.DB.prepare(`
+        SELECT title, package_name, apk_key FROM app_catalog
+        WHERE app_id = ? AND enabled = 1
+      `).bind(appId).first();
+      if (!app) return json({ error: "app_not_found" }, 404);
+      if (!env.APK_BUCKET) return json({ error: "private_apk_storage_not_configured" }, 503);
+      const object = await env.APK_BUCKET.get(app.apk_key);
+      if (!object) return json({ error: "apk_file_not_found" }, 404);
+      return new Response(object.body, { status: 200, headers: {
+        "content-type": "application/vnd.android.package-archive",
+        "content-length": String(object.size),
+        "content-disposition": 'attachment; filename="' + app.package_name.replace(/[^A-Za-z0-9._-]/g, "_") + '.apk"',
+        "cache-control": "private, no-store"
+      }});
+    }
+
     if (url.pathname === "/v1/activate" && request.method === "POST") {
       const data = await body(request);
       const code = typeof data?.code === "string" ? data.code.trim().toUpperCase() : "";
@@ -85,6 +121,25 @@ export default {
         if (result.success) issued.push(code);
       }
       return json({ created: issued.length, plan, codes: issued }, 201);
+    }
+
+    if (url.pathname === "/admin/catalog" && request.method === "POST") {
+      if (!admin(request, env)) return json({ error: "unauthorized" }, 401);
+      const data = await body(request);
+      const appId = typeof data?.appId === "string" ? data.appId.trim() : "";
+      const title = typeof data?.title === "string" ? data.title.trim() : "";
+      const apkKey = typeof data?.apkKey === "string" ? data.apkKey.trim() : "";
+      const packageName = typeof data?.packageName === "string" ? data.packageName.trim() : "";
+      if (!appId || !title || !apkKey || !packageName) return json({ error: "appId_title_packageName_apkKey_required" }, 400);
+      await env.DB.prepare(`
+        INSERT INTO app_catalog (app_id, title, description, version, package_name, apk_key, enabled)
+        VALUES (?, ?, ?, ?, ?, ?, 1)
+        ON CONFLICT(app_id) DO UPDATE SET
+          title = excluded.title, description = excluded.description, version = excluded.version,
+          package_name = excluded.package_name, apk_key = excluded.apk_key, enabled = 1
+      `).bind(appId, title, String(data?.description || "").slice(0, 500),
+        String(data?.version || "").slice(0, 40), packageName, apkKey).run();
+      return json({ saved: true, appId }, 201);
     }
 
     if (url.pathname === "/admin/revoke" && request.method === "POST") {
