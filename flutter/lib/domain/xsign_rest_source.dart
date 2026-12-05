@@ -421,7 +421,7 @@ typedef XSignRestPageRequest = Future<XSignRestPageResponse> Function(
   Map<String, String> headers,
 );
 
-extension XSignRestSourceFetching on XSignRestSource {
+class XSignRestSourceFetcher {
   /// Fetches a public HTTPS JSON table in stable, range-verified pages.
   ///
   /// The caller supplies the HTTP transport so the app can apply its normal
