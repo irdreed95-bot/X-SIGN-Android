@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:x_sign/data/xsign_library_store.dart';
 import 'package:x_sign/data/xsign_source_service.dart';
 import 'package:x_sign/domain/dashboard_models.dart';
 import 'package:x_sign/main.dart';
@@ -20,8 +22,13 @@ class _MemoryRepository implements XSignSourceRepository {
 void main() {
   testWidgets('starts with the original five primary navigation areas',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
     final service = XSignSourceService(repository: _MemoryRepository());
-    await tester.pumpWidget(XSignApp(service: service));
+    final library = XSignLibraryStore(preferences);
+    await tester.pumpWidget(
+      XSignApp(service: service, libraryStore: library),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('X-SIGN'), findsOneWidget);
@@ -30,6 +37,10 @@ void main() {
     expect(find.text('التطبيقات'), findsOneWidget);
     expect(find.text('التوقيع'), findsOneWidget);
     expect(find.text('بحث'), findsOneWidget);
+
+    await tester.tap(find.text('التوقيع'));
+    await tester.pumpAndSettle();
+    expect(find.text('مكتبة التوقيع'), findsOneWidget);
 
     service.dispose();
   });
