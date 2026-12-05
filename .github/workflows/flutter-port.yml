@@ -43,7 +43,7 @@ jobs:
       - name: Set Android application identity and launcher package
         run: |
           sed -i 's/android:label="x_sign"/android:label="Xsign"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/com.example.x_sign/com.xsign.app/g' android/app/build.gradle.kts
+          sed -i 's/applicationId = "com.example.x_sign"/applicationId = "com.xsign.app"/' android/app/build.gradle.kts
           if [ -f android/app/src/main/kotlin/com/example/x_sign/MainActivity.kt ]; then
             mkdir -p android/app/src/main/kotlin/com/xsign/app
             sed 's/^package com\.example\.x_sign$/package com.xsign.app/' \
