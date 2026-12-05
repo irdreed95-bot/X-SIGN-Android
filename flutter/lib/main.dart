@@ -27,7 +27,7 @@ class XSignApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'X-SIGN',
+        title: 'Xsign',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
@@ -204,7 +204,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
             children: [
               Image.asset('assets/xsign.png', width: 30, height: 30),
               const SizedBox(width: 9),
-              const Text('X-SIGN', style: TextStyle(fontWeight: FontWeight.w800)),
+              const Text('Xsign', style: TextStyle(fontWeight: FontWeight.w800)),
               const Spacer(),
               Text(title, style: Theme.of(context).textTheme.labelLarge),
             ],
