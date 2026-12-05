@@ -31,6 +31,7 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - Ported public REST catalogue parsing and normalization in `flutter/lib/domain/xsign_rest_source.dart`, including safe URL checks, hidden/paid filtering, release links, duplicate detection, numeric app/game types, and content-range pagination checks.
 - Added typed catalogue app, release, and category models in `flutter/lib/domain/catalog_models.dart`.
 - Added persistent source management and refresh behavior in `flutter/lib/data/xsign_source_service.dart`. A failed refresh retains and returns the last valid cached catalogue instead of replacing it with partial data.
+- Ported the protected official catalogue endpoint in `flutter/lib/domain/catalogue_endpoint.dart`; the official AltStore-format feed is seeded automatically, fetched without REST pagination assumptions, cached, and protected from user deletion.
 - Ported the original imported-app, signed-app, certificate metadata, and source-provenance record shapes in `flutter/lib/domain/library_models.dart`.
 - Added a JSON-backed library store in `flutter/lib/data/xsign_library_store.dart`, including imported/signed records, certificate metadata, provenance, and the original nullification behavior when a certificate is deleted.
 - Added a platform-secure certificate password store in `flutter/lib/data/xsign_certificate_secret_store.dart`, separate from ordinary preferences, with validation and tests.
@@ -40,7 +41,8 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - Added an initial working Flutter navigation/catalogue UI in `flutter/lib/main.dart`, including source add/remove/refresh, Today/Games/Search lists, catalogue details, and a library view backed by persisted imported/signed records. Signing/import/install operations are deliberately marked incomplete rather than simulated.
 - Reused the exact original icon blob at `flutter/assets/xsign.png`.
 - Added GitHub Actions analysis, unit/widget tests, Android debug APK build, and APK artifact workflow at `.github/workflows/flutter-port.yml`.
-- Added an Android emulator launch smoke test at `flutter/integration_test/app_launch_test.dart` to catch the black-screen/early-exit behavior shown in the supplied recording; its first emulator run is pending.
+- Added an Android emulator launch smoke test at `flutter/integration_test/app_launch_test.dart` to catch the black-screen/early-exit behavior shown in the supplied recording.
+- Changed app startup to render a branded bootstrap immediately and show a retryable error screen if platform storage initialization fails, instead of leaving Android on a blank launch window.
 - Added domain, data-service, options-store, library-store, and widget tests. Remote Flutter analysis and test jobs have passed for the source, catalogue, options, library-model, library-store, navigation, secure-secret-store, and private-file-store slices. The certificate-selection tests are included in the latest remote analysis/test run.
 
 ## Remaining port stages
