@@ -175,7 +175,7 @@ class XSignSigningLibrary {
       enabled &&
       downloadUri != null &&
       bundle.isNotEmpty &&
-      bundles.length >= 1 &&
+      bundles.isNotEmpty &&
       bundles.length <= 30 &&
       bundles.any((value) => value.toLowerCase() == bundle.toLowerCase());
 
