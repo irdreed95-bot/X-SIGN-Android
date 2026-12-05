@@ -34,9 +34,22 @@ jobs:
         run: flutter create --project-name x_sign --platforms android .
       - name: Resolve packages
         run: flutter pub get
+      - name: Generate original Android launcher icon
+        run: dart run flutter_launcher_icons
+      - name: Set Android application label and identifier
+        run: |
+          sed -i 's/android:label="x_sign"/android:label="Xsign"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/com.example.x_sign/com.xsign.app/g' android/app/build.gradle.kts
       - name: Analyze Dart code
         run: flutter analyze
       - name: Run domain tests
         run: flutter test
       - name: Build Android debug APK
         run: flutter build apk --debug
+      - name: Upload Android preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-sign-android-preview-not-release
+          path: flutter/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
