@@ -103,26 +103,16 @@ class XSignSourceService {
   Future<List<XSignManagedSource>> sources() async {
     final current = await repository.readSources();
     if (!includeOfficialSource) return current;
-    final ownerIndex = current.indexWhere(
-      (source) => source.id == XSignCatalogueEndpoint.ownerId,
-    );
-    if (ownerIndex >= 0) {
-      final existing = current[ownerIndex];
-      if (existing.url == XSignCatalogueEndpoint.ownerUrl &&
-          existing.format == 'altstore') {
-        return current;
-      }
-      final repaired = [...current]..[ownerIndex] = XSignCatalogueEndpoint.ownerSource;
-      await repository.writeSources(repaired);
-      return repaired;
-    }
-    final seeded = [XSignCatalogueEndpoint.ownerSource, ...current];
+    final custom = current
+        .where((source) => !XSignCatalogueEndpoint.isProtectedId(source.id))
+        .toList(growable: false);
+    final seeded = [...XSignCatalogueEndpoint.coreSources, ...custom];
     await repository.writeSources(seeded);
     return seeded;
   }
 
   Future<void> addSource(XSignManagedSource source) async {
-    if (source.id == XSignCatalogueEndpoint.ownerId) {
+    if (XSignCatalogueEndpoint.isProtectedId(source.id)) {
       throw const FormatException('هذا المعرّف محجوز للسورس الرسمي.');
     }
     if (source.id.trim().isEmpty ||
@@ -164,7 +154,7 @@ class XSignSourceService {
     }
 
     try {
-      if (source.id == XSignCatalogueEndpoint.ownerId ||
+      if (XSignCatalogueEndpoint.isProtectedId(source.id) ||
           source.format?.toLowerCase() == 'altstore') {
         final response = await _client
             .get(uri, headers: const {'Accept': 'application/json'})
@@ -182,9 +172,24 @@ class XSignSourceService {
         if (decoded is! Map) {
           throw const XSignRestSourceException.schema();
         }
-        final catalog = XSignCatalog.fromJson(Map<String, dynamic>.from(decoded));
-        final raw = utf8.decode(response.bodyBytes, allowMalformed: false);
-        await repository.writeCatalog(source.id, raw);
+        final document = Map<String, dynamic>.from(decoded);
+        final rawApps = document['apps'];
+        if (rawApps is! List || rawApps.any((item) => item is! Map)) {
+          throw const XSignRestSourceException.schema();
+        }
+        final normalized = XSignRestSource.normalize(
+          rawApps.map((item) => Map<String, dynamic>.from(item as Map)).toList(),
+          allowPublishedFreeLinks: true,
+          numericTypes: XSignRestSource.usesNumericTypes(source),
+        );
+        normalized['name'] = XSignRestSource.text(document, const ['name']) ?? source.name;
+        normalized['identifier'] = XSignRestSource.text(document, const ['identifier']) ?? source.id;
+        normalized['subtitle'] = XSignRestSource.text(document, const ['subtitle']) ?? '';
+        final catalog = XSignCatalog.fromJson(normalized);
+        await repository.writeCatalog(
+          source.id,
+          XSignRestSource.encodeNormalized(normalized),
+        );
         return XSignSourceLoadResult(catalog: catalog, fromCache: false);
       }
 
