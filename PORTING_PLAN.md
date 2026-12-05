@@ -40,7 +40,7 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - Added an initial working Flutter navigation/catalogue UI in `flutter/lib/main.dart`, including source add/remove/refresh, Today/Games/Search lists, catalogue details, and a library view backed by persisted imported/signed records. Signing/import/install operations are deliberately marked incomplete rather than simulated.
 - Reused the exact original icon blob at `flutter/assets/xsign.png`.
 - Added GitHub Actions analysis and test workflow at `.github/workflows/flutter-port.yml`.
-- Added domain, data-service, options-store, library-store, and widget tests. Remote Flutter analysis and test jobs have passed for the source, catalogue, options, library-model, library-store, navigation, secure-secret-store, and private-file-store slices. The certificate-selection tests are being checked on the latest commit.
+- Added domain, data-service, options-store, library-store, and widget tests. Remote Flutter analysis and test jobs have passed for the source, catalogue, options, library-model, library-store, navigation, secure-secret-store, and private-file-store slices. The certificate-selection tests are included in the latest remote analysis/test run.
 
 ## Remaining port stages
 
