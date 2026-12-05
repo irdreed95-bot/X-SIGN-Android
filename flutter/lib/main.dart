@@ -995,25 +995,69 @@ class _CatalogAppTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          leading: _AppIcon(uri: app.iconUrl),
-          title: Text(app.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            [
-              if (app.developerName != null) app.developerName!,
-              if (app.version != null) 'الإصدار ${app.version}',
-              if (app.isGame == true) 'لعبة',
-            ].join(' • '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: const Icon(Icons.chevron_left),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
           onTap: () => showModalBottomSheet<void>(
             context: context,
             isScrollControlled: true,
             showDragHandle: true,
+            backgroundColor: const Color(0xFF101A27),
             builder: (context) => _CatalogAppDetails(app: app),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 13, 12, 13),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF3D9FFF), Color(0xFF183B69)],
+                    ),
+                  ),
+                  child: _AppIcon(uri: app.iconUrl),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(app.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 5),
+                      Text(
+                        [
+                          if (app.developerName != null) app.developerName!,
+                          if (app.version != null) 'الإصدار ${app.version}',
+                          if (app.isGame == true) 'لعبة',
+                        ].join('  •  '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 11, color: Color(0xFF91A5BC)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A2B40),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.arrow_back_ios_new_rounded,
+                      size: 14, color: Color(0xFF91BDEB)),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -1111,12 +1155,38 @@ class _SectionHeading extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const Spacer(),
-          Text('$count', style: Theme.of(context).textTheme.labelLarge),
-        ],
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 7, bottom: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              height: 23,
+              decoration: BoxDecoration(
+                color: const Color(0xFF2694FF),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(title,
+                style: const TextStyle(
+                    fontSize: 19, fontWeight: FontWeight.w900)),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF142A42),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFF25486B)),
+              ),
+              child: Text('$count',
+                  style: const TextStyle(
+                      color: Color(0xFF9ACBFF),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
       );
 }
 
