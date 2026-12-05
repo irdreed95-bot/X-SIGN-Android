@@ -6,7 +6,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('Android launch renders the Xsign home screen', (tester) async {
-    await app.main(includeOfficialSource: false);
+    await app.launchXSignApp(includeOfficialSource: false);
     await tester.pumpAndSettle();
 
     expect(find.text('Xsign'), findsOneWidget);
