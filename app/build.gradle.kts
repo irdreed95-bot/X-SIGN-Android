@@ -12,6 +12,11 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    buildFeatures { buildConfig = true }
+    val subscriptionApi = providers.gradleProperty("SUBSCRIPTION_API_BASE_URL").orElse("").get()
+    defaultConfig {
+        buildConfigField("String", "SUBSCRIPTION_API_BASE_URL", "\\"$subscriptionApi\\"")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
