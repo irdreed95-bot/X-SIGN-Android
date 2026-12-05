@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 /// Safe URL handling shared by dashboard configuration models.
-Uri? _httpsUri(Object? value, {bool allowLocalOwner = false}) {
+Uri? _httpsUri(Object? value) {
   if (value is! String || value.trim().isEmpty) return null;
   final uri = Uri.tryParse(value.trim());
   if (uri == null ||
@@ -101,7 +101,7 @@ class XSignStoreSection {
       kind == 'apps' &&
       sourceUrl == null &&
       categoryId == null &&
-      (appIds == null || appIds!.isEmpty);
+      (appIds?.isNotEmpty != true);
 
   bool get continuesTodayFeed =>
       page == 'today' &&
