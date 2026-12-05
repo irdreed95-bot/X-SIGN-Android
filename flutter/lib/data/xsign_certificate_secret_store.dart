@@ -42,8 +42,9 @@ class XSignCertificateSecretStore {
     return _prefix + value;
   }
 
-  Future<void> save(String uuid, String password) =>
-      storage.write(_key(uuid), password);
+  Future<void> save(String uuid, String password) async {
+    await storage.write(_key(uuid), password);
+  }
 
   Future<String> read(String uuid) async {
     final value = await storage.read(_key(uuid));
@@ -53,5 +54,7 @@ class XSignCertificateSecretStore {
     return value;
   }
 
-  Future<void> delete(String uuid) => storage.delete(_key(uuid));
+  Future<void> delete(String uuid) async {
+    await storage.delete(_key(uuid));
+  }
 }
