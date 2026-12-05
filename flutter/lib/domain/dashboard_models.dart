@@ -109,10 +109,10 @@ class XSignStoreSection {
       enabled != false &&
       (continuous ?? id == 'today-apps');
 
-  int get boundedLimit => (limit ?? 12).clamp(1, 120);
+  int get boundedLimit => (limit ?? 12).clamp(1, 120).toInt();
   int get previewLimit =>
       kind == 'featured' && page != 'today'
-          ? boundedLimit.clamp(1, 18)
+          ? boundedLimit.clamp(1, 18).toInt()
           : boundedLimit;
 
   factory XSignStoreSection.fromJson(Map<String, dynamic> json) =>
