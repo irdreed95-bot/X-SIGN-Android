@@ -45,15 +45,47 @@ class XSignAppDependencies {
 
 ThemeData _xSignTheme() => ThemeData(
       useMaterial3: true,
+      brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF2878D0),
+        seedColor: const Color(0xFF168BFF),
         brightness: Brightness.dark,
+        surface: const Color(0xFF111A27),
       ),
-      scaffoldBackgroundColor: const Color(0xFF0D1118),
-      cardTheme: const CardThemeData(
-        color: Color(0xFF171E29),
+      scaffoldBackgroundColor: const Color(0xFF080D15),
+      canvasColor: const Color(0xFF101824),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFF080D15),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: false,
+      ),
+      cardTheme: CardThemeData(
+        color: const Color(0xFF121D2B),
         elevation: 0,
         margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: Colors.white.withValues(alpha: .055)),
+        ),
+      ),
+      dividerTheme: DividerThemeData(color: Colors.white.withValues(alpha: .07)),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF121D2B),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: .06)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xFF168BFF), width: 1.2),
+        ),
       ),
     );
 
@@ -404,22 +436,59 @@ class _XSignHomePageState extends State<XSignHomePage> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: 76,
+          titleSpacing: 18,
           title: Row(
             children: [
-              Image.asset('assets/xsign.png', width: 30, height: 30),
-              const SizedBox(width: 9),
-              const Text('Xsign', style: TextStyle(fontWeight: FontWeight.w800)),
+              Container(
+                width: 43,
+                height: 43,
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(15),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF268FFF), Color(0xFF104A91)],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF168BFF).withValues(alpha: .22),
+                      blurRadius: 18,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Image.asset('assets/xsign.png', fit: BoxFit.contain),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('Xsign',
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900,
+                          letterSpacing: .2)),
+                  Text(title,
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF8FA7C2),
+                          fontWeight: FontWeight.w600)),
+                ],
+              ),
               const Spacer(),
-              Text(title, style: Theme.of(context).textTheme.labelLarge),
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF142235),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white.withValues(alpha: .06)),
+                ),
+                child: IconButton(
+                  tooltip: 'الإعدادات',
+                  onPressed: _showSettings,
+                  icon: const Icon(Icons.tune_rounded, size: 21),
+                ),
+              ),
             ],
           ),
-          actions: [
-            IconButton(
-              tooltip: 'الإعدادات',
-              onPressed: _showSettings,
-              icon: const Icon(Icons.settings_outlined),
-            ),
-          ],
         ),
         body: IndexedStack(
           index: _selectedIndex,
@@ -446,36 +515,9 @@ class _XSignHomePageState extends State<XSignHomePage> {
             _searchPage(),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: _XSignBottomBar(
           selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) =>
-              setState(() => _selectedIndex = index),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today),
-              label: 'اليوم',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.sports_esports_outlined),
-              selectedIcon: Icon(Icons.sports_esports),
-              label: 'الألعاب',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.apps_outlined),
-              selectedIcon: Icon(Icons.apps),
-              label: 'التطبيقات',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.folder_open_outlined),
-              selectedIcon: Icon(Icons.folder),
-              label: 'التوقيع',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.search),
-              label: 'بحث',
-            ),
-          ],
+          onSelected: (index) => setState(() => _selectedIndex = index),
         ),
       ),
     );
@@ -762,6 +804,111 @@ class _XSignHomePageState extends State<XSignHomePage> {
       ),
     );
   }
+}
+
+class _XSignBottomBar extends StatelessWidget {
+  const _XSignBottomBar({
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  static const _items = <(IconData, IconData, String)>[
+    (Icons.today_outlined, Icons.today_rounded, 'اليوم'),
+    (Icons.sports_esports_outlined, Icons.sports_esports_rounded, 'الألعاب'),
+    (Icons.apps_outlined, Icons.apps_rounded, 'التطبيقات'),
+    (Icons.draw_outlined, Icons.draw_rounded, 'التوقيع'),
+    (Icons.search_rounded, Icons.search_rounded, 'بحث'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xF0121D2B),
+            borderRadius: BorderRadius.circular(25),
+            border: Border.all(color: Colors.white.withValues(alpha: .075)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: .34),
+                blurRadius: 26,
+                offset: const Offset(0, 9),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List.generate(_items.length, (index) {
+              final item = _items[index];
+              final selected = selectedIndex == index;
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: item.$3,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(19),
+                    onTap: () => onSelected(index),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        gradient: selected
+                            ? const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF1B82E8), Color(0xFF1055A5)],
+                              )
+                            : null,
+                        boxShadow: selected
+                            ? [
+                                BoxShadow(
+                                  color: const Color(0xFF168BFF).withValues(alpha: .22),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(selected ? item.$2 : item.$1,
+                              size: 21,
+                              color: selected
+                                  ? Colors.white
+                                  : const Color(0xFF8295AB)),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOut,
+                            child: selected
+                                ? Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(item.$3,
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800)),
+                                  )
+                                : const SizedBox(height: 0),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      );
 }
 
 class _AddSourceDialog extends StatefulWidget {
