@@ -57,7 +57,7 @@ class MainActivity : Activity() {
         codeInput = EditText(this).apply {
             hint = "أدخل كود الاشتراك XS-XXXX-XXXX-XXXX-XXXX"
             textSize = 14f
-            singleLine = true
+            isSingleLine = true
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(125, 139, 160))
             setPadding(dp(12), dp(8), dp(12), dp(8))
