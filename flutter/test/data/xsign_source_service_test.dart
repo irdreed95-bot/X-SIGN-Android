@@ -65,19 +65,23 @@ void main() {
       url: 'https://catalog.example/apps.json',
     );
     await service.addSource(source);
-    expect(await service.sources(), [XSignCatalogueEndpoint.ownerSource, source]);
+    expect(await service.sources(), [
+      XSignCatalogueEndpoint.ownerSource,
+      XSignCatalogueEndpoint.minoaSource,
+      source,
+    ]);
     await expectLater(
       service.addSource(source),
       throwsA(isA<FormatException>()),
     );
     await service.removeSource(source.id);
-    expect(await service.sources(), [XSignCatalogueEndpoint.ownerSource]);
+    expect(await service.sources(), XSignCatalogueEndpoint.coreSources);
     service.dispose();
   });
 
   test('seeds the official catalogue and prevents its removal', () async {
     final service = XSignSourceService(repository: repository);
-    expect(await service.sources(), [XSignCatalogueEndpoint.ownerSource]);
+    expect(await service.sources(), XSignCatalogueEndpoint.coreSources);
     await expectLater(
       service.removeSource(XSignCatalogueEndpoint.ownerId),
       throwsA(isA<FormatException>()),
@@ -94,7 +98,8 @@ void main() {
     ));
     final service = XSignSourceService(repository: repository);
     final sources = await service.sources();
-    expect(sources.single.url, XSignCatalogueEndpoint.ownerUrl);
+    expect(sources.first.url, XSignCatalogueEndpoint.ownerUrl);
+    expect(sources[1].url, XSignCatalogueEndpoint.minoaUrl);
     await expectLater(
       service.addSource(const XSignManagedSource(
         id: XSignCatalogueEndpoint.ownerId,
