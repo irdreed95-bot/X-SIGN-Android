@@ -53,7 +53,11 @@ class XSignRestSource {
   static String? text(Map<String, dynamic> row, List<String> keys) {
     for (final key in keys) {
       final value = row[key];
-      final candidate = value is String || value is num ? value.toString() : null;
+      final candidate = value is bool
+          ? (value ? 'true' : 'false')
+          : value is String || value is num
+              ? value.toString()
+              : null;
       if (candidate != null && candidate.trim().isNotEmpty) {
         return candidate.trim();
       }
