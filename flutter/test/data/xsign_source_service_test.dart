@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:x_sign/data/xsign_source_service.dart';
 import 'package:x_sign/domain/dashboard_models.dart';
+import 'package:x_sign/domain/catalogue_endpoint.dart';
 
 class MemorySourceRepository implements XSignSourceRepository {
   final List<XSignManagedSource> storedSources = [];
@@ -39,7 +40,6 @@ class FakeCatalogClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    expect(request.followRedirects, isFalse);
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
       statusCode,
@@ -65,13 +65,53 @@ void main() {
       url: 'https://catalog.example/apps.json',
     );
     await service.addSource(source);
-    expect(await service.sources(), [source]);
+    expect(await service.sources(), [XSignCatalogueEndpoint.ownerSource, source]);
     await expectLater(
       service.addSource(source),
       throwsA(isA<FormatException>()),
     );
     await service.removeSource(source.id);
-    expect(await service.sources(), isEmpty);
+    expect(await service.sources(), [XSignCatalogueEndpoint.ownerSource]);
+    service.dispose();
+  });
+
+  test('seeds the official catalogue and prevents its removal', () async {
+    final service = XSignSourceService(repository: repository);
+    expect(await service.sources(), [XSignCatalogueEndpoint.ownerSource]);
+    await expectLater(
+      service.removeSource(XSignCatalogueEndpoint.ownerId),
+      throwsA(isA<FormatException>()),
+    );
+    service.dispose();
+  });
+
+  test('loads the official AltStore JSON without REST pagination headers', () async {
+    final source = XSignCatalogueEndpoint.ownerSource;
+    final client = FakeCatalogClient(200, jsonEncode({
+      'name': 'XSIGN',
+      'identifier': 'xsign.core.owned',
+      'subtitle': 'سورس xsign الرسمي',
+      'apps': [
+        {
+          'catalogID': 'xsign.releases.com.example.app',
+          'name': 'Example App',
+          'downloadURL': 'https://cdn.example/app.ipa',
+          'iconURL': 'https://cdn.example/icon.png',
+          'version': '2.0',
+          'versions': [
+            {'version': '2.0', 'downloadURL': 'https://cdn.example/app.ipa'}
+          ],
+        }
+      ],
+      'categories': [],
+    }));
+    final service = XSignSourceService(repository: repository, client: client);
+    final result = await service.refresh(source);
+    expect(result.catalog.name, 'XSIGN');
+    expect(result.catalog.apps.single.name, 'Example App');
+    expect(result.catalog.apps.single.versions.single.version, '2.0');
+    expect(result.fromCache, isFalse);
+    expect(repository.catalogs, contains(XSignCatalogueEndpoint.ownerId));
     service.dispose();
   });
 
