@@ -40,10 +40,17 @@ jobs:
         run: flutter pub get
       - name: Generate original Android launcher icon
         run: dart run flutter_launcher_icons
-      - name: Set Android application label and identifier
+      - name: Set Android application identity and launcher package
         run: |
           sed -i 's/android:label="x_sign"/android:label="Xsign"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/com.example.x_sign/com.xsign.app/g' android/app/build.gradle.kts
+          if [ -f android/app/src/main/kotlin/com/example/x_sign/MainActivity.kt ]; then
+            mkdir -p android/app/src/main/kotlin/com/xsign/app
+            sed 's/^package com\.example\.x_sign$/package com.xsign.app/' \
+              android/app/src/main/kotlin/com/example/x_sign/MainActivity.kt \
+              > android/app/src/main/kotlin/com/xsign/app/MainActivity.kt
+            rm -rf android/app/src/main/kotlin/com/example/x_sign
+          fi
       - name: Analyze Dart code
         run: flutter analyze
       - name: Run domain tests
