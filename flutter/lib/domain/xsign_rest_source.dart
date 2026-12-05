@@ -400,3 +400,141 @@ class XSignRestSourceException implements Exception {
 }
 
 enum XSignRestSourceFailure { permissionDenied, schema, pagination, tooLarge, http }
+
+/// A single HTTP page returned by an injected transport. Keeping transport
+/// separate makes pagination verifiable without making live network requests
+/// from domain tests.
+class XSignRestPageResponse {
+  const XSignRestPageResponse({
+    required this.statusCode,
+    required this.bodyBytes,
+    this.contentRange,
+  });
+
+  final int statusCode;
+  final List<int> bodyBytes;
+  final String? contentRange;
+}
+
+typedef XSignRestPageRequest = Future<XSignRestPageResponse> Function(
+  Uri uri,
+  Map<String, String> headers,
+);
+
+extension XSignRestSourceFetching on XSignRestSource {
+  /// Fetches a public HTTPS JSON table in stable, range-verified pages.
+  ///
+  /// The caller supplies the HTTP transport so the app can apply its normal
+  /// networking and cancellation policies. Incomplete pages are rejected;
+  /// callers should keep the previously stored catalogue on any exception.
+  static Future<Map<String, dynamic>> fetch(
+    Uri sourceUri, {
+    required XSignRestPageRequest requestPage,
+    XSignManagedSource? configuration,
+    int maximumBytes = 32 * 1024 * 1024,
+  }) async {
+    if (sourceUri.scheme.toLowerCase() != 'https' ||
+        sourceUri.host.isEmpty ||
+        sourceUri.userInfo.isNotEmpty ||
+        sourceUri.hasFragment ||
+        maximumBytes <= 0) {
+      throw const XSignRestSourceException.schema();
+    }
+
+    final allRows = <Map<String, dynamic>>[];
+    final identities = <String>{};
+    var offset = 0;
+    var totalBytes = 0;
+    int? expectedTotal;
+
+    for (var pageNumber = 0; pageNumber < 500; pageNumber++) {
+      final query = Map<String, String>.from(sourceUri.queryParameters)
+        ..remove('limit')
+        ..remove('offset');
+      query.putIfAbsent('order', () => 'id.asc');
+      query['limit'] = '$pageSize';
+      query['offset'] = '$offset';
+      final pageUri = sourceUri.replace(queryParameters: query);
+      final response = await requestPage(pageUri, const {
+        'Accept': 'application/json',
+        'User-Agent': 'XSign/1.0',
+        'Prefer': 'count=exact',
+      });
+
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw const XSignRestSourceException.permissionDenied();
+      }
+      if (response.statusCode == 416 &&
+          response.contentRange == '*/$offset' &&
+          (expectedTotal == null || expectedTotal == offset)) {
+        return XSignRestSource.normalize(
+          allRows,
+          allowPublishedFreeLinks: true,
+          numericTypes: XSignRestSource.usesNumericTypes(configuration),
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw XSignRestSourceException.http(response.statusCode);
+      }
+
+      totalBytes += response.bodyBytes.length;
+      if (response.bodyBytes.isEmpty && response.contentRange == null) {
+        if (expectedTotal != null && expectedTotal != offset) {
+          throw const XSignRestSourceException.pagination();
+        }
+        return XSignRestSource.normalize(
+          allRows,
+          allowPublishedFreeLinks: true,
+          numericTypes: XSignRestSource.usesNumericTypes(configuration),
+        );
+      }
+      if (totalBytes > maximumBytes) {
+        throw const XSignRestSourceException.tooLarge();
+      }
+
+      final page = XSignRestSource.rowsFromJson(
+        utf8.decode(response.bodyBytes, allowMalformed: false),
+      );
+      if (page.isEmpty) {
+        if (expectedTotal != null && expectedTotal != offset) {
+          throw const XSignRestSourceException.pagination();
+        }
+        return XSignRestSource.normalize(
+          allRows,
+          allowPublishedFreeLinks: true,
+          numericTypes: XSignRestSource.usesNumericTypes(configuration),
+        );
+      }
+
+      final range = XSignPageRange.tryParse(response.contentRange);
+      if (range == null || range.start != offset || range.count != page.length) {
+        throw const XSignRestSourceException.pagination();
+      }
+      if (range.total != null) {
+        if (expectedTotal != null && expectedTotal != range.total) {
+          throw const XSignRestSourceException.pagination();
+        }
+        expectedTotal = range.total;
+      }
+      for (final row in page) {
+        final id = XSignRestSource.text(row, const ['id']);
+        if (id != null && !identities.add(id)) {
+          throw const XSignRestSourceException.pagination();
+        }
+      }
+      allRows.addAll(page);
+      if (allRows.length > XSignRestSource.maximumRows) {
+        throw const XSignRestSourceException.tooLarge();
+      }
+      offset += page.length;
+      if (range.total != null && range.end + 1 >= range.total!) {
+        return XSignRestSource.normalize(
+          allRows,
+          allowPublishedFreeLinks: true,
+          numericTypes: XSignRestSource.usesNumericTypes(configuration),
+        );
+      }
+    }
+    throw const XSignRestSourceException.pagination();
+  }
+}
