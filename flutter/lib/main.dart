@@ -231,10 +231,19 @@ class _XSignHomePageState extends State<XSignHomePage> {
       if (!mounted) return;
       setState(() {
         _sources = sources;
-        _loadingSources = false;
         _sourceLoadError = null;
       });
-      await _refreshAll();
+      // Show the official catalogue as soon as it is ready; larger community
+      // feeds continue loading afterwards without blocking the first screen.
+      for (final source in sources) {
+        await _refreshSource(source);
+        if (mounted && _loadingSources) {
+          setState(() => _loadingSources = false);
+        }
+      }
+      if (mounted && _loadingSources) {
+        setState(() => _loadingSources = false);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
