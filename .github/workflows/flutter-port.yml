@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   analyze-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: flutter
@@ -58,9 +58,31 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Launch app on Android emulator
+        id: emulator-test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           profile: pixel_6
-          script: cd flutter && flutter test integration_test/app_launch_test.dart -d emulator-5554
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: |
+            adb devices -l
+            cd flutter
+            flutter test integration_test/app_launch_test.dart -d emulator-5554
+      - name: Capture Android emulator diagnostics
+        if: always()
+        working-directory: flutter
+        run: |
+          mkdir -p build/emulator-diagnostics
+          adb devices -l > build/emulator-diagnostics/adb-devices.txt 2>&1 || true
+          adb -s emulator-5554 logcat -d -v threadtime > build/emulator-diagnostics/logcat.txt 2>&1 || true
+          adb -s emulator-5554 shell dumpsys activity activities > build/emulator-diagnostics/activities.txt 2>&1 || true
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-sign-emulator-diagnostics
+          path: flutter/build/emulator-diagnostics/
+          if-no-files-found: warn
+          retention-days: 3
