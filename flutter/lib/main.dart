@@ -1,3 +1,5 @@
+// The stable Flutter SDK still ships this API; silence its transitional deprecation notice.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
