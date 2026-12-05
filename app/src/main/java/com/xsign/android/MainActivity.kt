@@ -23,6 +23,11 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val pickApk = 41
+    private val saveApk = 42
+    private var activeCode: String? = null
+    private var pendingAppId: String? = null
+    private var pendingTitle: String = "application"
+    private lateinit var catalogContainer: LinearLayout
     private val io = Executors.newSingleThreadExecutor()
     private var isEntitled = false
     private lateinit var statusText: TextView
@@ -35,6 +40,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(12, 16, 25)
         window.navigationBarColor = Color.rgb(12, 16, 25)
         buildScreen()
+        fetchCatalog()
     }
 
     private fun buildScreen() {
@@ -47,7 +53,10 @@ class MainActivity : Activity() {
         root.addView(label("APK STORE & SIGNING", 11f, Color.rgb(135, 153, 180)))
         root.addView(divider())
         root.addView(label("تصفّح Xsign", 23f, Color.WHITE, true))
-        root.addView(label("يمكن تصفّح المحتوى العام. تنزيل ملفات APK يتطلب اشتراكاً فعالاً.", 14f, Color.rgb(167, 180, 201)))
+        root.addView(label("تصفّح التطبيقات متاح للجميع. تنزيل APK يتطلب كود اشتراك فعال.", 14f, Color.rgb(167, 180, 201)))
+        root.addView(section("كتالوج التطبيقات"))
+        catalogContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(catalogContainer)
         root.addView(section("تفعيل الاشتراك"))
         codeInput = EditText(this).apply {
             hint = "أدخل كود الاشتراك XS-XXXX-XXXX-XXXX-XXXX"
@@ -70,7 +79,7 @@ class MainActivity : Activity() {
 
         root.addView(section("التنزيل"))
         downloadButton = Button(this).apply {
-            text = "تنزيل APK — يتطلب كوداً فعالاً"
+            text = "اختر تطبيقاً من الكتالوج للتنزيل"
             isAllCaps = false
             isEnabled = false
             alpha = 0.55f
@@ -78,11 +87,7 @@ class MainActivity : Activity() {
                 if (!isEntitled) {
                     Toast.makeText(this@MainActivity, "فعّل اشتراكك أولاً", Toast.LENGTH_SHORT).show()
                 } else {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/vnd.android.package-archive"
-                    }
-                    startActivityForResult(intent, pickApk)
+                    Toast.makeText(this@MainActivity, "اختر زر تنزيل بجانب التطبيق", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -90,7 +95,7 @@ class MainActivity : Activity() {
         selectedInfo = label("لا يوجد ملف محدد", 13f, Color.rgb(167, 180, 201))
         root.addView(selectedInfo)
         root.addView(section("ملاحظة"))
-        root.addView(label("خدمة الاشتراكات مستقلة عن خادم وقاعدة بيانات نسخة iOS. يلزم نشر خدمة Android وضبط عنوانها قبل أن يعمل التفعيل الفعلي.", 13f, Color.rgb(167, 180, 201)))
+        root.addView(label("الكتالوج العام منفصل، وملفات APK محفوظة في تخزين خاص ولا تُرسل إلا بعد تحقق الخادم من الاشتراك.", 13f, Color.rgb(167, 180, 201)))
         val spacer = View(this)
         root.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(label("Xsign • Android", 12f, Color.rgb(105, 121, 146)).apply { gravity = Gravity.CENTER })
@@ -117,16 +122,122 @@ class MainActivity : Activity() {
                 val expiry = response.optLong("expiresAt", 0L)
                 runOnUiThread {
                     isEntitled = ok && expiry > System.currentTimeMillis() / 1000L
+                    activeCode = if (isEntitled) code else null
                     downloadButton.isEnabled = isEntitled
                     downloadButton.alpha = if (isEntitled) 1f else 0.55f
                     statusText.text = if (isEntitled) {
                         val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(expiry * 1000L))
                         "الاشتراك فعّال • " + response.optString("plan") + " • ينتهي " + date
                     } else "الكود غير صالح أو منتهي أو مستخدم على جهاز آخر."
+                    fetchCatalog()
                 }
             } catch (e: Exception) {
                 runOnUiThread { statusText.text = "تعذّر الاتصال بخدمة التفعيل. تحقق من نشر الخادم." }
             }
+        }
+    }
+
+    private fun fetchCatalog() {
+        val base = BuildConfig.SUBSCRIPTION_API_BASE_URL.trim().trimEnd('/')
+        if (base.isBlank() || !base.startsWith("https://")) {
+            catalogContainer.removeAllViews()
+            catalogContainer.addView(label("بانتظار إعداد خدمة الكتالوج ونشرها.", 13f, Color.rgb(167, 180, 201)))
+            return
+        }
+        io.execute {
+            try {
+                val response = getJson("$base/v1/catalog")
+                val apps = response.optJSONArray("apps") ?: org.json.JSONArray()
+                runOnUiThread {
+                    catalogContainer.removeAllViews()
+                    if (apps.length() == 0) {
+                        catalogContainer.addView(label("لا توجد تطبيقات منشورة حالياً.", 13f, Color.rgb(167, 180, 201)))
+                    }
+                    for (i in 0 until apps.length()) {
+                        val app = apps.getJSONObject(i)
+                        val appId = app.optString("app_id")
+                        val title = app.optString("title", appId)
+                        val description = app.optString("description")
+                        val item = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(13), dp(10), dp(13), dp(10))
+                            setBackgroundColor(Color.rgb(24, 31, 45))
+                        }
+                        item.addView(label(title, 16f, Color.WHITE, true))
+                        if (description.isNotBlank()) item.addView(label(description, 12f, Color.rgb(167, 180, 201)))
+                        item.addView(label("الإصدار: " + app.optString("version", "—"), 11f, Color.rgb(135, 153, 180)))
+                        val download = Button(this).apply {
+                            text = "تنزيل APK"
+                            isAllCaps = false
+                            setOnClickListener {
+                                if (activeCode.isNullOrBlank()) {
+                                    Toast.makeText(this@MainActivity, "أدخل كود الاشتراك وفعّله أولاً", Toast.LENGTH_SHORT).show()
+                                } else startSaveApk(appId, title)
+                            }
+                        }
+                        item.addView(download)
+                        catalogContainer.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    catalogContainer.removeAllViews()
+                    catalogContainer.addView(label("تعذّر تحميل الكتالوج. تأكد من نشر الخدمة وإعداد عنوانها.", 13f, Color.rgb(238, 190, 105)))
+                }
+            }
+        }
+    }
+
+    private fun startSaveApk(appId: String, title: String) {
+        pendingAppId = appId
+        pendingTitle = title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(50).ifBlank { "application" }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/vnd.android.package-archive"
+            putExtra(Intent.EXTRA_TITLE, pendingTitle + ".apk")
+        }
+        startActivityForResult(intent, saveApk)
+    }
+
+    private fun getJson(endpoint: String): JSONObject {
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 12000
+            connection.readTimeout = 12000
+            connection.setRequestProperty("Accept", "application/json")
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream.bufferedReader().use { it.readText() }
+            if (code !in 200..299) throw IllegalStateException("Catalog unavailable")
+            return JSONObject(text)
+        } finally { connection.disconnect() }
+    }
+
+    private fun downloadApp(appId: String, destination: Uri) {
+        val base = BuildConfig.SUBSCRIPTION_API_BASE_URL.trim().trimEnd('/')
+        val code = activeCode ?: return
+        io.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val device = deviceFingerprint()
+                val status = postJson("$base/v1/status", JSONObject().put("code", code).put("deviceId", device))
+                if (!status.optBoolean("active", false)) throw IllegalStateException("Subscription inactive")
+                connection = URL("$base/v1/download").openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use {
+                    it.write(JSONObject().put("code", code).put("deviceId", device).put("appId", appId).toString().toByteArray(Charsets.UTF_8))
+                }
+                if (connection.responseCode !in 200..299) throw IllegalStateException("Download denied")
+                val output = contentResolver.openOutputStream(destination) ?: throw IllegalStateException("Cannot write file")
+                connection.inputStream.use { input -> output.use { input.copyTo(it) } }
+                runOnUiThread { Toast.makeText(this, "اكتمل تنزيل ملف APK", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "فشل التنزيل: تحقق من الاشتراك أو إعداد الملف على الخادم", Toast.LENGTH_LONG).show() }
+            } finally { connection?.disconnect() }
         }
     }
 
@@ -178,7 +289,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == pickApk && resultCode == RESULT_OK) {
+        if (requestCode == saveApk && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            val appId = pendingAppId ?: return
+            selectedInfo.text = "جارٍ تنزيل: " + pendingTitle
+            downloadApp(appId, uri)
+        } else if (requestCode == pickApk && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
             selectedInfo.text = "تم اختيار: " + (queryName(uri) ?: "APK")
         }
