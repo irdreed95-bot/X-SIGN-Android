@@ -11,12 +11,143 @@ import 'domain/dashboard_models.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final preferences = await SharedPreferences.getInstance();
-  final service = XSignSourceService(
-    repository: SharedPreferencesXSignSourceRepository(preferences),
-  );
-  final libraryStore = XSignLibraryStore(preferences);
-  runApp(XSignApp(service: service, libraryStore: libraryStore));
+  // Render a visible bootstrap screen immediately. Plugin initialization must
+  // never leave the user staring at Android's black launch window.
+  runApp(const XSignBootstrapApp());
+}
+
+class XSignAppDependencies {
+  const XSignAppDependencies({
+    required this.service,
+    required this.libraryStore,
+  });
+
+  final XSignSourceService service;
+  final XSignLibraryStore libraryStore;
+
+  static Future<XSignAppDependencies> create() async {
+    final preferences = await SharedPreferences.getInstance();
+    return XSignAppDependencies(
+      service: XSignSourceService(
+        repository: SharedPreferencesXSignSourceRepository(preferences),
+      ),
+      libraryStore: XSignLibraryStore(preferences),
+    );
+  }
+}
+
+ThemeData _xSignTheme() => ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF2878D0),
+        brightness: Brightness.dark,
+      ),
+      scaffoldBackgroundColor: const Color(0xFF0D1118),
+      cardTheme: const CardThemeData(
+        color: Color(0xFF171E29),
+        elevation: 0,
+        margin: EdgeInsets.zero,
+      ),
+    );
+
+class XSignBootstrapApp extends StatelessWidget {
+  const XSignBootstrapApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Xsign',
+        debugShowCheckedModeBanner: false,
+        theme: _xSignTheme(),
+        home: const _XSignBootstrapPage(),
+      );
+}
+
+class _XSignBootstrapPage extends StatefulWidget {
+  const _XSignBootstrapPage();
+
+  @override
+  State<_XSignBootstrapPage> createState() => _XSignBootstrapPageState();
+}
+
+class _XSignBootstrapPageState extends State<_XSignBootstrapPage> {
+  late Future<XSignAppDependencies> _startup;
+
+  @override
+  void initState() {
+    super.initState();
+    _startup = XSignAppDependencies.create();
+  }
+
+  void _retry() {
+    setState(() => _startup = XSignAppDependencies.create());
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<XSignAppDependencies>(
+        future: _startup,
+        builder: (context, snapshot) {
+          if (snapshot.hasData) {
+            return XSignHomePage(
+              service: snapshot.data!.service,
+              libraryStore: snapshot.data!.libraryStore,
+            );
+          }
+          if (snapshot.hasError) {
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline,
+                            size: 52, color: Colors.orangeAccent),
+                        const SizedBox(height: 16),
+                        const Text('تعذّر بدء Xsign',
+                            style: TextStyle(fontSize: 20,
+                                fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'حدث خطأ أثناء تهيئة التخزين. أعد المحاولة لعرض التطبيق.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(snapshot.error.toString(),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 18),
+                        FilledButton.icon(
+                          onPressed: _retry,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('إعادة المحاولة'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+          return const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 72,
+                    height: 72,
+                    child: Image(image: AssetImage('assets/xsign.png')),
+                  ),
+                  SizedBox(height: 22),
+                  CircularProgressIndicator(),
+                ],
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class XSignApp extends StatelessWidget {
@@ -29,19 +160,7 @@ class XSignApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Xsign',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF2878D0),
-            brightness: Brightness.dark,
-          ),
-          scaffoldBackgroundColor: const Color(0xFF0D1118),
-          cardTheme: const CardThemeData(
-            color: Color(0xFF171E29),
-            elevation: 0,
-            margin: EdgeInsets.zero,
-          ),
-        ),
+        theme: _xSignTheme(),
         home: XSignHomePage(service: service, libraryStore: libraryStore),
       );
 }
