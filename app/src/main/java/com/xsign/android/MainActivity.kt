@@ -5,24 +5,35 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.database.Cursor
 import android.provider.OpenableColumns
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private lateinit var selectedInfo: TextView
     private val pickApk = 41
+    private val io = Executors.newSingleThreadExecutor()
+    private var isEntitled = false
+    private lateinit var statusText: TextView
+    private lateinit var codeInput: EditText
+    private lateinit var downloadButton: Button
+    private lateinit var selectedInfo: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(12, 16, 25)
         window.navigationBarColor = Color.rgb(12, 16, 25)
-        window.decorView.systemUiVisibility = 0
         buildScreen()
     }
 
@@ -32,59 +43,125 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(28), dp(22), dp(24))
             setBackgroundColor(Color.rgb(12, 16, 25))
         }
-        val brand = TextView(this).apply {
-            text = "XSIGN"
-            textSize = 30f
+        root.addView(label("XSIGN", 30f, Color.WHITE, true))
+        root.addView(label("APK STORE & SIGNING", 11f, Color.rgb(135, 153, 180)))
+        root.addView(divider())
+        root.addView(label("تصفّح Xsign", 23f, Color.WHITE, true))
+        root.addView(label("يمكن تصفّح المحتوى العام. تنزيل ملفات APK يتطلب اشتراكاً فعالاً.", 14f, Color.rgb(167, 180, 201)))
+        root.addView(section("تفعيل الاشتراك"))
+        codeInput = EditText(this).apply {
+            hint = "أدخل كود الاشتراك XS-XXXX-XXXX-XXXX-XXXX"
+            textSize = 14f
+            singleLine = true
             setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setHintTextColor(Color.rgb(125, 139, 160))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(24, 31, 45))
         }
-        root.addView(brand)
-        root.addView(label("APK SIGNING & CERTIFICATES", 11f, Color.rgb(135, 153, 180)))
-        val divider = View(this).apply { setBackgroundColor(Color.rgb(39, 49, 66)) }
-        root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(22); bottomMargin = dp(24) })
-
-        root.addView(label("Welcome to Xsign", 24f, Color.WHITE, true))
-        root.addView(label("Manage your Android packages in one place.", 14f, Color.rgb(167, 180, 201)))
-        root.addView(section("APK TOOLS"))
-        val pick = Button(this).apply {
-            text = "  Select APK file"
+        root.addView(codeInput, LinearLayout.LayoutParams(-1, dp(52)))
+        val activate = Button(this).apply {
+            text = "تفعيل الكود"
             isAllCaps = false
+            setOnClickListener { activateSubscription() }
+        }
+        root.addView(activate, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
+        statusText = label("حالة الاشتراك: غير مفعّل", 13f, Color.rgb(238, 190, 105))
+        root.addView(statusText)
+
+        root.addView(section("التنزيل"))
+        downloadButton = Button(this).apply {
+            text = "تنزيل APK — يتطلب كوداً فعالاً"
+            isAllCaps = false
+            isEnabled = false
+            alpha = 0.55f
             setOnClickListener {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/vnd.android.package-archive"
+                if (!isEntitled) {
+                    Toast.makeText(this@MainActivity, "فعّل اشتراكك أولاً", Toast.LENGTH_SHORT).show()
+                } else {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/vnd.android.package-archive"
+                    }
+                    startActivityForResult(intent, pickApk)
                 }
-                startActivityForResult(intent, pickApk)
             }
         }
-        root.addView(pick, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
-        selectedInfo = label("No APK selected", 13f, Color.rgb(167, 180, 201))
+        root.addView(downloadButton, LinearLayout.LayoutParams(-1, dp(54)))
+        selectedInfo = label("لا يوجد ملف محدد", 13f, Color.rgb(167, 180, 201))
         root.addView(selectedInfo)
-
-        root.addView(section("CERTIFICATE MANAGER"))
-        val certCard = card("Signing certificates", "Certificate storage and key management will be connected in the next build.")
-        root.addView(certCard)
-
-        root.addView(section("STATUS"))
-        root.addView(card("Android preview build", "This is the first Android test shell. Existing iOS app, dashboard and backend are untouched."))
+        root.addView(section("ملاحظة"))
+        root.addView(label("خدمة الاشتراكات مستقلة عن خادم وقاعدة بيانات نسخة iOS. يلزم نشر خدمة Android وضبط عنوانها قبل أن يعمل التفعيل الفعلي.", 13f, Color.rgb(167, 180, 201)))
         val spacer = View(this)
         root.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
-        root.addView(label("Xsign  •  Android  •  v1.0", 12f, Color.rgb(105, 121, 146)).apply { gravity = Gravity.CENTER })
+        root.addView(label("Xsign • Android", 12f, Color.rgb(105, 121, 146)).apply { gravity = Gravity.CENTER })
         setContentView(root)
     }
 
-    private fun section(text: String): TextView = label(text, 11f, Color.rgb(111, 151, 220), true).apply {
-        setPadding(0, dp(26), 0, dp(9))
+    private fun activateSubscription() {
+        val code = codeInput.text.toString().trim().uppercase()
+        if (code.isBlank()) {
+            statusText.text = "أدخل كود الاشتراك أولاً"
+            return
+        }
+        val base = BuildConfig.SUBSCRIPTION_API_BASE_URL.trim().trimEnd('/')
+        if (base.isBlank() || !base.startsWith("https://")) {
+            statusText.text = "خدمة التفعيل غير منشورة أو عنوان HTTPS غير مضبوط بعد."
+            return
+        }
+        statusText.text = "جارٍ التحقق من الكود..."
+        io.execute {
+            try {
+                val deviceId = deviceFingerprint()
+                val response = postJson("$base/v1/activate", JSONObject().put("code", code).put("deviceId", deviceId))
+                val ok = response.optBoolean("active", false)
+                val expiry = response.optLong("expiresAt", 0L)
+                runOnUiThread {
+                    isEntitled = ok && expiry > System.currentTimeMillis() / 1000L
+                    downloadButton.isEnabled = isEntitled
+                    downloadButton.alpha = if (isEntitled) 1f else 0.55f
+                    statusText.text = if (isEntitled) {
+                        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(expiry * 1000L))
+                        "الاشتراك فعّال • " + response.optString("plan") + " • ينتهي " + date
+                    } else "الكود غير صالح أو منتهي أو مستخدم على جهاز آخر."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { statusText.text = "تعذّر الاتصال بخدمة التفعيل. تحقق من نشر الخادم." }
+            }
+        }
     }
 
-    private fun card(title: String, subtitle: String): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(15), dp(16), dp(15))
-            setBackgroundColor(Color.rgb(24, 31, 45))
-            addView(label(title, 16f, Color.WHITE, true))
-            addView(label(subtitle, 13f, Color.rgb(167, 180, 201)))
-        }
+    private fun postJson(endpoint: String, payload: JSONObject): JSONObject {
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 12000
+            connection.readTimeout = 12000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val responseCode = connection.responseCode
+            val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+            val body = stream.bufferedReader().use { it.readText() }
+            val result = JSONObject(body)
+            if (responseCode !in 200..299) throw IllegalStateException("Subscription rejected")
+            return result
+        } finally { connection.disconnect() }
+    }
+
+    private fun deviceFingerprint(): String {
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+        val bytes = MessageDigest.getInstance("SHA-256").digest(("xsign-android:" + androidId).toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun divider(): View = View(this).apply {
+        setBackgroundColor(Color.rgb(39, 49, 66))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(22); bottomMargin = dp(20) }
+    }
+
+    private fun section(text: String): TextView = label(text, 12f, Color.rgb(111, 151, 220), true).apply {
+        setPadding(0, dp(20), 0, dp(9))
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
@@ -103,9 +180,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == pickApk && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
-            val name = queryName(uri) ?: "Selected APK"
-            selectedInfo.text = "Selected: $name"
-            Toast.makeText(this, "APK selected", Toast.LENGTH_SHORT).show()
+            selectedInfo.text = "تم اختيار: " + (queryName(uri) ?: "APK")
         }
     }
 
@@ -118,5 +193,10 @@ class MainActivity : Activity() {
                 if (index >= 0) cursor.getString(index) else null
             } else null
         } finally { cursor?.close() }
+    }
+
+    override fun onDestroy() {
+        io.shutdown()
+        super.onDestroy()
     }
 }
