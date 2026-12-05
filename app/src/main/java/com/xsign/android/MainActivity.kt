@@ -13,8 +13,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import android.database.Cursor
-import android.provider.OpenableColumns
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -277,17 +275,6 @@ class MainActivity : Activity() {
             selectedInfo.text = "جارٍ تنزيل: " + pendingTitle
             downloadApp(appId, uri)
         }
-    }
-
-    private fun queryName(uri: Uri): String? {
-        var cursor: Cursor? = null
-        return try {
-            cursor = contentResolver.query(uri, null, null, null, null)
-            if (cursor != null && cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) cursor.getString(index) else null
-            } else null
-        } finally { cursor?.close() }
     }
 
     override fun onDestroy() {
