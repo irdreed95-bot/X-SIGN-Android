@@ -310,7 +310,7 @@ class XSignRestSource {
       if (_firstWebLink(row) != null) return true;
       final versions = row['versions'];
       return versions is List &&
-          versions.whereType<Map>().any((version) => _firstWebLink(version) != null);
+          versions.whereType<Map>().any((version) => _firstWebLink(Map<String, dynamic>.from(version)) != null);
     });
     if (visibleRows.isNotEmpty &&
         apps.isEmpty &&
@@ -452,7 +452,7 @@ class XSignRestSourceFetcher {
         ..remove('limit')
         ..remove('offset');
       query.putIfAbsent('order', () => 'id.asc');
-      query['limit'] = '$pageSize';
+      query['limit'] = '${XSignRestSource.pageSize}';
       query['offset'] = '$offset';
       final pageUri = sourceUri.replace(queryParameters: query);
       final response = await requestPage(pageUri, const {
