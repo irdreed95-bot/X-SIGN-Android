@@ -92,14 +92,17 @@ class XSignSourceService {
     required this.repository,
     http.Client? client,
     this.maximumBytes = 32 * 1024 * 1024,
+    this.includeOfficialSource = true,
   }) : _client = client ?? http.Client();
 
   final XSignSourceRepository repository;
   final http.Client _client;
   final int maximumBytes;
+  final bool includeOfficialSource;
 
   Future<List<XSignManagedSource>> sources() async {
     final current = await repository.readSources();
+    if (!includeOfficialSource) return current;
     if (current.any((source) => source.id == XSignCatalogueEndpoint.ownerId)) {
       return current;
     }
