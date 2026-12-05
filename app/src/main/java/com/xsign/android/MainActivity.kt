@@ -298,24 +298,35 @@ class MainActivity : Activity() {
 
     private fun renderAppCards(apps: List<StoreApp>, target: LinearLayout = page) {
         apps.forEach { app ->
-            val item = card()
-            val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val icon = ImageView(this).apply { setBackgroundColor(bg); scaleType = ImageView.ScaleType.CENTER_CROP }
-            heading.addView(icon, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) })
-            val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-            titleBox.addView(text(app.name, 16f, Color.WHITE, true))
-            if (app.subtitle.isNotBlank()) titleBox.addView(text(app.subtitle, 12f, muted))
-            heading.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-            item.addView(heading)
-            loadIcon(app.iconUrl, icon)
-            item.addView(text("${app.developer.ifBlank { "مطور غير محدد" }}  •  ${app.version.ifBlank { "إصدار غير محدد" }}", 11f, soft))
-            if (app.description.isNotBlank()) item.addView(text(app.description.take(170), 12f, muted))
-            val open = Button(this).apply {
-                text = "التفاصيل"
-                isAllCaps = false
+            val item = card().apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { showAppDetails(app) }
             }
-            item.addView(open)
+            val icon = ImageView(this).apply {
+                setBackgroundColor(0xFF0B0F18.toInt())
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = app.name
+            }
+            item.addView(icon, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(13) })
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            details.addView(text(app.name, 17f, Color.WHITE, true))
+            val subtitle = app.subtitle.ifBlank { app.developer }
+            if (subtitle.isNotBlank()) details.addView(text(subtitle, 13f, muted))
+            val meta = listOf(app.developer, app.version).filter { it.isNotBlank() }.distinct().joinToString("  •  ")
+            if (meta.isNotBlank()) details.addView(text(meta, 11f, soft))
+            if (app.description.isNotBlank()) {
+                details.addView(text(app.description, 12f, muted).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+            item.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            loadIcon(app.iconUrl, icon)
             target.addView(item)
         }
     }
@@ -638,16 +649,31 @@ class MainActivity : Activity() {
     }
 
     private fun loadIcon(url: String, target: ImageView) {
-        if (!url.startsWith("https://")) return
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return
+        target.tag = url
         io.execute {
+            var connection: HttpURLConnection? = null
             try {
-                val connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = 10000
-                connection.readTimeout = 15000
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 12000
+                connection.readTimeout = 18000
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("User-Agent", "XSign-Android/1.0")
+                connection.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/*,*/*;q=0.8")
                 val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                connection.disconnect()
-                if (bitmap != null) runOnUiThread { target.setImageBitmap(bitmap) }
-            } catch (_: Exception) { }
+                if (bitmap != null) runOnUiThread {
+                    if (target.tag == url) target.setImageBitmap(bitmap)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (target.tag == url) {
+                        target.setImageResource(android.R.drawable.sym_def_app_icon)
+                        target.scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
         }
     }
 
