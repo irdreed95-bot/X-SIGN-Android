@@ -5,40 +5,50 @@ Source baseline: `main` (kept unchanged)
 
 ## Verified source inventory
 
-- 655 tracked files in the repository snapshot.
-- 215 Swift source files.
+- 655 tracked files in the original repository snapshot, including 215 Swift source files.
 - Main iOS application: `Feather/`.
-- Native subsystems include catalog/source loading, downloads, Core Data persistence, certificate storage and inspection, IPA/archive handling, signing and tweak configuration, local signing/OTA services, update policy, and push notifications.
-- The iOS UI has tabs for Today, Games, Apps/Sources, Signing Library, Search, and Settings; certificates are an additional screen.
-- Existing branding resources include `Feather/Resources/Assets.xcassets/AppIcon.appiconset/xsign.png`.
-- The original project uses SwiftUI/UIKit, Core Data, Network, Security, CryptoKit, BackgroundTasks, WebKit, Vapor, Zsign, AltSourceKit, NimbleViews, Nuke, ZIPFoundation, and other Apple-specific APIs.
+- Native subsystems include catalogue/source loading, downloads, Core Data persistence, certificate storage and inspection, IPA/archive handling, signing and tweak configuration, local signing/OTA services, update policy, and push notifications.
+- The original UI has Today, Games, Apps/Sources, Signing Library, Search, and Settings tabs; certificates are an additional screen.
+- Original app icon: `Feather/Resources/Assets.xcassets/AppIcon.appiconset/xsign.png`.
 
 ## Porting rules
 
 1. Do not alter or delete the original Swift/Xcode source tree.
 2. Port behavior from source, not by renaming files or generating placeholder screens.
-3. Preserve existing tab identifiers, dashboard JSON keys, URL validation, source selection rules, persistence semantics, and visible Arabic labels.
+3. Preserve existing tab identifiers, dashboard JSON keys, URL validation, source selection rules, persistence semantics, and Arabic labels.
 4. Keep platform-specific operations behind explicit Dart service interfaces and native platform adapters.
 5. Mark a feature incomplete until its Dart implementation and platform adapter are both present and covered by tests.
 6. Do not claim APK/IPA artifacts exist until a real build has completed and the artifact has been checked.
 
 ## Platform reality
 
-The iOS implementation contains Apple-only capabilities (Keychain/Security, Core Data, UIKit file import, iOS app installation, provisioning profiles, and Mach-O/IPA processing). A Flutter UI can be shared, but those capabilities cannot be made identical on Android by changing Swift to Dart. Each needs a supported Android equivalent or a clearly scoped platform limitation. The iOS build still requires macOS/Xcode and valid signing configuration.
+The iOS implementation contains Apple-only capabilities (Keychain/Security, Core Data, UIKit file import, iOS app installation, provisioning profiles, and Mach-O/IPA processing). A Flutter UI can be shared, but those capabilities cannot be made identical on Android by changing Swift to Dart. Each needs a supported Android equivalent or a clearly scoped platform limitation. The iOS build still requires macOS/Xcode and appropriate signing configuration.
 
-## Work completed in this branch
+## Work completed on this branch
 
-- Created a Flutter package manifest under `flutter/`.
-- Began the domain-model port in `flutter/lib/domain/dashboard_models.dart`, covering managed sources, dashboard sections, signing-library metadata, dashboard decoding, and the original tab IDs/default order.
-- The original Swift files remain untouched.
+- Added the Flutter package manifest and dependencies for HTTP and persistent preferences.
+- Ported dashboard/source/section/signing-library models and the original tab identifiers/default order in `flutter/lib/domain/dashboard_models.dart`.
+- Ported public REST catalogue parsing and normalization in `flutter/lib/domain/xsign_rest_source.dart`, including safe URL checks, hidden/paid filtering, release links, duplicate detection, numeric app/game types, and content-range pagination checks.
+- Added typed catalogue app, release, and category models in `flutter/lib/domain/catalog_models.dart`.
+- Added persistent source management and refresh behavior in `flutter/lib/data/xsign_source_service.dart`. A failed refresh retains and returns the last valid cached catalogue instead of replacing it with partial data.
+- Ported the original signing-options defaults and JSON wire keys in `flutter/lib/domain/signing_options.dart`, with a SharedPreferences store in `flutter/lib/data/xsign_signing_options_store.dart`.
+- Added an initial working Flutter navigation/catalogue UI in `flutter/lib/main.dart`, including source add/remove/refresh, Today/Games/Search lists, and catalogue details. Signing/import/install operations are deliberately marked incomplete rather than simulated.
+- Reused the exact original icon blob at `flutter/assets/xsign.png`.
+- Added GitHub Actions analysis and test workflow at `.github/workflows/flutter-port.yml`.
+- Added domain, data-service, options-store, and widget tests. A remote Flutter analysis run succeeded and the domain/widget test step passed after fixing a boolean game-type mapping issue.
 
 ## Remaining port stages
 
-- [ ] Reconcile all dashboard and remote-policy models against the complete Swift definitions.
-- [ ] Port catalog normalization, pagination, caching, and source-selection rules.
-- [ ] Port settings/options persistence and migration.
-- [ ] Port downloads, archive inspection, certificate metadata, and signing workflows behind platform interfaces.
-- [ ] Rebuild all SwiftUI screens in Flutter and match the original assets, typography, spacing, navigation, and interactions.
-- [ ] Implement and test Android-native adapters; document iOS-only functionality that cannot be reproduced on Android.
-- [ ] Add unit/widget/integration tests and run formatting, analysis, and platform builds.
-- [ ] Produce and validate APK; produce IPA on macOS/Xcode with the required signing assets.
+- [ ] Reconcile all remote dashboard, source-selection, update, and protected-source policy models against the complete Swift definitions.
+- [ ] Port the complete Today editorial feed, app-store metadata, categories, app details, and search behavior.
+- [ ] Port settings/options screens and all settings migrations.
+- [ ] Implement persistent imported/signed-app and certificate records.
+- [ ] Port downloads, archive inspection, certificate parsing, and signing workflows behind platform interfaces.
+- [ ] Implement Android-native package inspection/signing/install adapters and clearly document features that cannot be reproduced on Android.
+- [ ] Rebuild the remaining screens and match original visual design, typography, spacing, navigation, and interactions.
+- [ ] Add integration tests and verify release builds.
+- [ ] Produce and validate an APK. Produce an IPA on macOS/Xcode with the required signing assets.
+
+## Build status
+
+No APK or IPA has been produced or verified yet. The current branch is an actively tested port in progress, not a release-ready replacement for the original iOS app.
