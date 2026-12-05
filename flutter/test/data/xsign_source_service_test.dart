@@ -141,6 +141,34 @@ void main() {
     service.dispose();
   });
 
+  test('maps numeric type 2 to a game in the Minoa feed', () async {
+    final service = XSignSourceService(
+      repository: repository,
+      client: FakeCatalogClient(200, jsonEncode({
+        'name': 'Minoa Combined',
+        'identifier': XSignCatalogueEndpoint.minoaId,
+        'apps': [
+          {
+            'name': 'Sample Game',
+            'type': 2,
+            'bundleIdentifier': 'com.example.game',
+            'downloadURL': 'https://cdn.example/game.ipa',
+          },
+          {
+            'name': 'Sample Utility',
+            'type': 1,
+            'bundleIdentifier': 'com.example.utility',
+            'downloadURL': 'https://cdn.example/utility.ipa',
+          },
+        ],
+      })),
+    );
+    final result = await service.refresh(XSignCatalogueEndpoint.minoaSource);
+    expect(result.catalog.apps.first.isGame, isTrue);
+    expect(result.catalog.apps.last.isGame, isFalse);
+    service.dispose();
+  });
+
   test('rejects insecure source URLs', () async {
     final service = XSignSourceService(repository: repository);
     await expectLater(
