@@ -10,11 +10,11 @@ import 'domain/catalog_models.dart';
 import 'domain/catalogue_endpoint.dart';
 import 'domain/dashboard_models.dart';
 
-Future<void> main() async {
+Future<void> main({bool includeOfficialSource = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Render a visible bootstrap screen immediately. Plugin initialization must
   // never leave the user staring at Android's black launch window.
-  runApp(const XSignBootstrapApp());
+  runApp(XSignBootstrapApp(includeOfficialSource: includeOfficialSource));
 }
 
 class XSignAppDependencies {
@@ -26,11 +26,14 @@ class XSignAppDependencies {
   final XSignSourceService service;
   final XSignLibraryStore libraryStore;
 
-  static Future<XSignAppDependencies> create() async {
+  static Future<XSignAppDependencies> create({
+    bool includeOfficialSource = true,
+  }) async {
     final preferences = await SharedPreferences.getInstance();
     return XSignAppDependencies(
       service: XSignSourceService(
         repository: SharedPreferencesXSignSourceRepository(preferences),
+        includeOfficialSource: includeOfficialSource,
       ),
       libraryStore: XSignLibraryStore(preferences),
     );
@@ -52,19 +55,28 @@ ThemeData _xSignTheme() => ThemeData(
     );
 
 class XSignBootstrapApp extends StatelessWidget {
-  const XSignBootstrapApp({super.key});
+  const XSignBootstrapApp({
+    super.key,
+    this.includeOfficialSource = true,
+  });
+
+  final bool includeOfficialSource;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Xsign',
         debugShowCheckedModeBanner: false,
         theme: _xSignTheme(),
-        home: const _XSignBootstrapPage(),
+        home: _XSignBootstrapPage(
+          includeOfficialSource: includeOfficialSource,
+        ),
       );
 }
 
 class _XSignBootstrapPage extends StatefulWidget {
-  const _XSignBootstrapPage();
+  const _XSignBootstrapPage({required this.includeOfficialSource});
+
+  final bool includeOfficialSource;
 
   @override
   State<_XSignBootstrapPage> createState() => _XSignBootstrapPageState();
@@ -76,11 +88,15 @@ class _XSignBootstrapPageState extends State<_XSignBootstrapPage> {
   @override
   void initState() {
     super.initState();
-    _startup = XSignAppDependencies.create();
+    _startup = XSignAppDependencies.create(
+      includeOfficialSource: widget.includeOfficialSource,
+    );
   }
 
   void _retry() {
-    setState(() => _startup = XSignAppDependencies.create());
+    setState(() => _startup = XSignAppDependencies.create(
+          includeOfficialSource: widget.includeOfficialSource,
+        ));
   }
 
   @override
@@ -180,6 +196,8 @@ class _XSignHomePageState extends State<XSignHomePage> {
   int _selectedIndex = 0;
   bool _loadingSources = true;
   bool _loadingLibrary = true;
+  String? _sourceLoadError;
+  String? _libraryLoadError;
   List<XSignImportedAppRecord> _importedApps = const [];
   List<XSignSignedAppRecord> _signedApps = const [];
   List<XSignCertificateRecord> _certificates = const [];
@@ -205,28 +223,62 @@ class _XSignHomePageState extends State<XSignHomePage> {
   }
 
   Future<void> _loadSources() async {
-    final sources = await widget.service.sources();
-    if (!mounted) return;
+    try {
+      final sources = await widget.service.sources();
+      if (!mounted) return;
+      setState(() {
+        _sources = sources;
+        _loadingSources = false;
+        _sourceLoadError = null;
+      });
+      await _refreshAll();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingSources = false;
+        _sourceLoadError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _retrySourceLoad() async {
     setState(() {
-      _sources = sources;
-      _loadingSources = false;
+      _loadingSources = true;
+      _sourceLoadError = null;
     });
-    await _refreshAll();
+    await _loadSources();
   }
 
   Future<void> _loadLibrary() async {
-    final values = await Future.wait([
-      widget.libraryStore.importedApps(),
-      widget.libraryStore.signedApps(),
-      widget.libraryStore.certificates(),
-    ]);
-    if (!mounted) return;
+    try {
+      final values = await Future.wait([
+        widget.libraryStore.importedApps(),
+        widget.libraryStore.signedApps(),
+        widget.libraryStore.certificates(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _importedApps = values[0] as List<XSignImportedAppRecord>;
+        _signedApps = values[1] as List<XSignSignedAppRecord>;
+        _certificates = values[2] as List<XSignCertificateRecord>;
+        _loadingLibrary = false;
+        _libraryLoadError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingLibrary = false;
+        _libraryLoadError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _retryLibraryLoad() async {
     setState(() {
-      _importedApps = values[0] as List<XSignImportedAppRecord>;
-      _signedApps = values[1] as List<XSignSignedAppRecord>;
-      _certificates = values[2] as List<XSignCertificateRecord>;
-      _loadingLibrary = false;
+      _loadingLibrary = true;
+      _libraryLoadError = null;
     });
+    await _loadLibrary();
   }
 
   Future<void> _deleteImported(XSignImportedAppRecord app) async {
@@ -409,6 +461,15 @@ class _XSignHomePageState extends State<XSignHomePage> {
     if (_loadingSources) {
       return const Center(child: CircularProgressIndicator());
     }
+    if (_sourceLoadError != null) {
+      return _EmptyState(
+        icon: Icons.error_outline,
+        title: 'تعذّر تحميل السورسات',
+        message: _sourceLoadError!,
+        actionLabel: 'إعادة المحاولة',
+        onAction: _retrySourceLoad,
+      );
+    }
     if (apps.isEmpty) {
       return _EmptyState(
         icon: Icons.grid_view_rounded,
@@ -437,6 +498,15 @@ class _XSignHomePageState extends State<XSignHomePage> {
   Widget _sourcesPage() {
     if (_loadingSources) {
       return const Center(child: CircularProgressIndicator());
+    }
+    if (_sourceLoadError != null) {
+      return _EmptyState(
+        icon: Icons.error_outline,
+        title: 'تعذّر تحميل السورسات',
+        message: _sourceLoadError!,
+        actionLabel: 'إعادة المحاولة',
+        onAction: _retrySourceLoad,
+      );
     }
     if (_sources.isEmpty) {
       return _EmptyState(
@@ -508,6 +578,15 @@ class _XSignHomePageState extends State<XSignHomePage> {
 
   Widget _libraryPage() {
     if (_loadingLibrary) return const Center(child: CircularProgressIndicator());
+    if (_libraryLoadError != null) {
+      return _EmptyState(
+        icon: Icons.error_outline,
+        title: 'تعذّر تحميل المكتبة',
+        message: _libraryLoadError!,
+        actionLabel: 'إعادة المحاولة',
+        onAction: _retryLibraryLoad,
+      );
+    }
     if (_importedApps.isEmpty && _signedApps.isEmpty) {
       return const _EmptyState(
         icon: Icons.folder_special_outlined,
