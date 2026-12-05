@@ -202,18 +202,19 @@ class MainActivity : Activity() {
                 val device = deviceFingerprint()
                 val status = postJson("$base/v1/status", JSONObject().put("code", code).put("deviceId", device))
                 if (!status.optBoolean("active", false)) throw IllegalStateException("Subscription inactive")
-                connection = URL("$base/v1/download").openConnection() as HttpURLConnection
-                connection.requestMethod = "POST"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 60000
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connection.outputStream.use {
+                val downloadConnection = URL("$base/v1/download").openConnection() as HttpURLConnection
+                connection = downloadConnection
+                downloadConnection.requestMethod = "POST"
+                downloadConnection.connectTimeout = 15000
+                downloadConnection.readTimeout = 60000
+                downloadConnection.doOutput = true
+                downloadConnection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                downloadConnection.outputStream.use {
                     it.write(JSONObject().put("code", code).put("deviceId", device).put("appId", appId).toString().toByteArray(Charsets.UTF_8))
                 }
-                if (connection.responseCode !in 200..299) throw IllegalStateException("Download denied")
+                if (downloadConnection.responseCode !in 200..299) throw IllegalStateException("Download denied")
                 val output = contentResolver.openOutputStream(destination) ?: throw IllegalStateException("Cannot write file")
-                connection.inputStream.use { input -> output.use { input.copyTo(it) } }
+                downloadConnection.inputStream.use { input -> output.use { input.copyTo(it) } }
                 runOnUiThread { Toast.makeText(this, "اكتمل تنزيل ملف APK", Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "فشل التنزيل: تحقق من الاشتراك أو إعداد الملف على الخادم", Toast.LENGTH_LONG).show() }
