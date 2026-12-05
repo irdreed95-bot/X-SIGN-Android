@@ -39,7 +39,8 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - Ported the original signing-options defaults and JSON wire keys in `flutter/lib/domain/signing_options.dart`, with a SharedPreferences store in `flutter/lib/data/xsign_signing_options_store.dart`.
 - Added an initial working Flutter navigation/catalogue UI in `flutter/lib/main.dart`, including source add/remove/refresh, Today/Games/Search lists, catalogue details, and a library view backed by persisted imported/signed records. Signing/import/install operations are deliberately marked incomplete rather than simulated.
 - Reused the exact original icon blob at `flutter/assets/xsign.png`.
-- Added GitHub Actions analysis and test workflow at `.github/workflows/flutter-port.yml`.
+- Added GitHub Actions analysis, unit/widget tests, Android debug APK build, and APK artifact workflow at `.github/workflows/flutter-port.yml`.
+- Added an Android emulator launch smoke test at `flutter/integration_test/app_launch_test.dart` to catch the black-screen/early-exit behavior shown in the supplied recording; its first emulator run is pending.
 - Added domain, data-service, options-store, library-store, and widget tests. Remote Flutter analysis and test jobs have passed for the source, catalogue, options, library-model, library-store, navigation, secure-secret-store, and private-file-store slices. The certificate-selection tests are included in the latest remote analysis/test run.
 
 ## Remaining port stages
@@ -51,7 +52,8 @@ The iOS implementation contains Apple-only capabilities (Keychain/Security, Core
 - [ ] Port downloads, archive inspection, certificate parsing, and signing workflows behind platform interfaces.
 - [ ] Implement Android-native package inspection/signing/install adapters and clearly document features that cannot be reproduced on Android.
 - [ ] Rebuild the remaining screens and match original visual design, typography, spacing, navigation, and interactions.
-- [ ] Add integration tests and verify release builds.
+- [ ] Verify the Android emulator launch smoke test and resolve any startup/rendering failure it exposes.
+- [ ] Add broader integration tests and verify release builds.
 - [ ] Produce and validate an APK. Produce an IPA on macOS/Xcode with the required signing assets.
 
 ## Build status
