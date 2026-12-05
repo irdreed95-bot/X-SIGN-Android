@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/catalog_models.dart';
+import '../domain/catalogue_endpoint.dart';
 import '../domain/dashboard_models.dart';
 import '../domain/xsign_rest_source.dart';
 
@@ -97,7 +98,15 @@ class XSignSourceService {
   final http.Client _client;
   final int maximumBytes;
 
-  Future<List<XSignManagedSource>> sources() => repository.readSources();
+  Future<List<XSignManagedSource>> sources() async {
+    final current = await repository.readSources();
+    if (current.any((source) => source.id == XSignCatalogueEndpoint.ownerId)) {
+      return current;
+    }
+    final seeded = [XSignCatalogueEndpoint.ownerSource, ...current];
+    await repository.writeSources(seeded);
+    return seeded;
+  }
 
   Future<void> addSource(XSignManagedSource source) async {
     if (source.id.trim().isEmpty ||
@@ -113,6 +122,9 @@ class XSignSourceService {
   }
 
   Future<void> removeSource(String id) async {
+    if (id == XSignCatalogueEndpoint.ownerId) {
+      throw const FormatException('لا يمكن حذف السورس الرسمي المحمي.');
+    }
     final current = await repository.readSources();
     await repository.writeSources(
       current.where((source) => source.id != id).toList(growable: false),
@@ -136,6 +148,30 @@ class XSignSourceService {
     }
 
     try {
+      if (source.id == XSignCatalogueEndpoint.ownerId ||
+          source.format?.toLowerCase() == 'altstore') {
+        final response = await _client
+            .get(uri, headers: const {'Accept': 'application/json'})
+            .timeout(const Duration(seconds: 30));
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw const XSignRestSourceException.permissionDenied();
+        }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw XSignRestSourceException.http(response.statusCode);
+        }
+        if (response.bodyBytes.isEmpty || response.bodyBytes.length > maximumBytes) {
+          throw const XSignRestSourceException.tooLarge();
+        }
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: false));
+        if (decoded is! Map) {
+          throw const XSignRestSourceException.schema();
+        }
+        final catalog = XSignCatalog.fromJson(Map<String, dynamic>.from(decoded));
+        final raw = utf8.decode(response.bodyBytes, allowMalformed: false);
+        await repository.writeCatalog(source.id, raw);
+        return XSignSourceLoadResult(catalog: catalog, fromCache: false);
+      }
+
       final normalized = await XSignRestSourceFetcher.fetch(
         uri,
         configuration: source,
