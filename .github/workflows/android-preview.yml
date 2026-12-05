@@ -24,7 +24,9 @@ jobs:
             https://raw.githubusercontent.com/irdreed95-bot/X-SIGN-Android/main/Feather/Resources/Assets.xcassets/AppIcon.appiconset/xsign.png \
             -o app/src/main/res/drawable-nodpi/xsign_icon.png
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        env:
+          SUBSCRIPTION_API_BASE_URL: ${{ vars.SUBSCRIPTION_API_BASE_URL }}
+        run: gradle --no-daemon -PSUBSCRIPTION_API_BASE_URL="$SUBSCRIPTION_API_BASE_URL" assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: Xsign-Android-preview
