@@ -57,6 +57,15 @@ jobs:
           path: flutter/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 3
+      - name: Build Android release APK
+        run: flutter build apk --release
+      - name: Upload Android release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-sign-android-release-candidate
+          path: flutter/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Launch app on Android emulator
         id: emulator-test
         uses: reactivecircus/android-emulator-runner@v2
