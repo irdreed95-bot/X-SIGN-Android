@@ -11,11 +11,16 @@ void main() {
       version: '1.2',
       source: Uri.parse('https://catalog.example/apps'),
       icon: 'https://cdn.example/icon.png',
+      localFilePath: '/private/XSignPrivate/Unsigned/a.ipa',
+      originalFileName: 'Example.ipa',
     );
     expect(
       XSignImportedAppRecord.fromJson(imported.toJson()).identifier,
       'com.example.app',
     );
+    final decodedImported = XSignImportedAppRecord.fromJson(imported.toJson());
+    expect(decodedImported.localFilePath, '/private/XSignPrivate/Unsigned/a.ipa');
+    expect(decodedImported.originalFileName, 'Example.ipa');
 
     final signed = XSignSignedAppRecord(
       uuid: 'signed-1',
