@@ -9,10 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data/xsign_source_service.dart';
 import 'data/xsign_library_store.dart';
 import 'data/xsign_private_file_store.dart';
+import 'data/xsign_signing_options_store.dart';
 import 'domain/library_models.dart';
 import 'domain/catalog_models.dart';
 import 'domain/catalogue_endpoint.dart';
 import 'domain/dashboard_models.dart';
+import 'domain/signing_options.dart';
 
 Future<void> main() => launchXSignApp();
 
@@ -829,6 +831,78 @@ class _XSignHomePageState extends State<XSignHomePage> {
     );
   }
 
+  Future<void> _showSigningOptions() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final store = XSignSigningOptionsStore(preferences);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _SigningOptionsPanel(store: store),
+    );
+  }
+
+  void _showCertificates() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .65,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('الشهادات', style: Theme.of(sheetContext).textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                  if (_certificates.isEmpty)
+                    const Expanded(
+                      child: _EmptyState(
+                        icon: Icons.verified_user_outlined,
+                        title: 'لا توجد شهادات محفوظة',
+                        message: 'إضافة الشهادات والتحقق من ملفات P12 وMobileProvision ما زالت ضمن الأجزاء التي تحتاج إلى نقل محرك الشهادات الأصلي.',
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: _certificates.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final cert = _certificates[index];
+                          final status = cert.revoked
+                              ? 'ملغاة'
+                              : cert.isExpired
+                                  ? 'منتهية الصلاحية'
+                                  : 'صالحة حسب التاريخ المحفوظ';
+                          return Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.verified_user_outlined),
+                              title: Text(cert.nickname?.isNotEmpty == true
+                                  ? cert.nickname!
+                                  : 'شهادة ${index + 1}'),
+                              subtitle: Text(
+                                'الانتهاء: ${cert.expiration.toLocal().toString().split(' ').first} • $status',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showSettings() {
     showModalBottomSheet<void>(
       context: context,
@@ -849,6 +923,26 @@ class _XSignHomePageState extends State<XSignHomePage> {
                   leading: Icon(Icons.info_outline),
                   title: Text('حول X-SIGN'),
                   subtitle: Text('نسخة Flutter قيد نقل الوظائف الأصلية.'),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.tune),
+                  title: const Text('خيارات التوقيع'),
+                  subtitle: const Text('حفظ تفضيلات التخصيص محلياً'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showSigningOptions();
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: const Text('الشهادات'),
+                  subtitle: Text('المحفوظة: ${_certificates.length}'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showCertificates();
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -875,6 +969,150 @@ class _XSignHomePageState extends State<XSignHomePage> {
       ),
     );
   }
+}
+
+class _SigningOptionsPanel extends StatefulWidget {
+  const _SigningOptionsPanel({required this.store});
+
+  final XSignSigningOptionsStore store;
+
+  @override
+  State<_SigningOptionsPanel> createState() => _SigningOptionsPanelState();
+}
+
+class _SigningOptionsPanelState extends State<_SigningOptionsPanel> {
+  XSignSigningOptions? _options;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final options = await widget.store.load();
+      if (mounted) setState(() => _options = options);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _setBoolean(String key, bool value) async {
+    final current = _options;
+    if (current == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final json = <String, dynamic>{...current.toJson(), key: value};
+      final updated = XSignSigningOptions.fromJson(json);
+      await widget.store.save(updated);
+      if (mounted) setState(() => _options = updated);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _reset() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final defaults = XSignSigningOptions.defaults();
+      await widget.store.save(defaults);
+      if (mounted) setState(() {
+        _options = defaults;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = _options;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * .78,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+            child: options == null
+                ? Center(
+                    child: _error == null
+                        ? const CircularProgressIndicator()
+                        : Text('تعذّر تحميل الخيارات: $_error'),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'خيارات التوقيع',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _saving ? null : _reset,
+                            child: const Text('استعادة الافتراضي'),
+                          ),
+                        ],
+                      ),
+                      const Text(
+                        'هذه التفضيلات تُحفظ محلياً. تفعيلها لا يعني أن محرك توقيع iOS أصبح متاحاً على أندرويد.',
+                        style: TextStyle(color: Color(0xFF91A5BC), fontSize: 12),
+                      ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
+                        ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            _option('حماية PPQ', options.ppqProtection, 'ppqProtection'),
+                            _option('الحماية الديناميكية', options.dynamicProtection, 'dynamicProtection'),
+                            _option('مشاركة الملفات', options.fileSharing, 'fileSharing'),
+                            _option('مشاركة ملفات iTunes', options.itunesFileSharing, 'itunesFileSharing'),
+                            _option('إزالة ملف Provisioning', options.removeProvisioning, 'removeProvisioning'),
+                            _option('حقن المكتبات داخل الإضافات', options.injectIntoExtensions, 'injectIntoExtensions'),
+                            _option('دمج Entitlements', options.mergeEntitlements, 'mergeEntitlements'),
+                            _option('التثبيت بعد التوقيع', options.postInstallAppAfterSigned, 'post_installAppAfterSigned'),
+                            _option('حذف التطبيق بعد التوقيع', options.postDeleteAppAfterSigned, 'post_deleteAppAfterSigned'),
+                            _option('دعم ProMotion', options.proMotion, 'proMotion'),
+                            _option('وضع الألعاب', options.gameMode, 'gameMode'),
+                            _option('ملء الشاشة على iPad', options.ipadFullscreen, 'ipadFullscreen'),
+                            _option('إزالة URL Scheme', options.removeUrlScheme, 'removeURLScheme'),
+                            _option('تغيير ملفات اللغة للاسم المخصص', options.changeLanguageFilesForCustomDisplayName, 'changeLanguageFilesForCustomDisplayName'),
+                            _option('تجربة Liquid Glass', options.experimentSupportLiquidGlass, 'experiment_supportLiquidGlass'),
+                            _option('تعطيل Liquid Glass', options.experimentDisableLiquidGlass, 'experiment_disableLiquidGlass'),
+                            _option('استبدال Substrate بـ Ellekit', options.experimentReplaceSubstrateWithEllekit, 'experiment_replaceSubstrateWithEllekit'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _option(String title, bool value, String key) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        value: value,
+        onChanged: _saving ? null : (next) => _setBoolean(key, next),
+      );
 }
 
 class _XSignBottomBar extends StatelessWidget {
