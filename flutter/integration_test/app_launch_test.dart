@@ -10,10 +10,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Xsign'), findsOneWidget);
-    expect(find.text('اليوم'), findsWidgets);
-    expect(find.text('الألعاب'), findsOneWidget);
-    expect(find.text('التطبيقات'), findsOneWidget);
-    expect(find.text('التوقيع'), findsOneWidget);
-    expect(find.text('بحث'), findsOneWidget);
+    expect(find.bySemanticsLabel('اليوم'), findsOneWidget);
+    expect(find.bySemanticsLabel('الألعاب'), findsOneWidget);
+    expect(find.bySemanticsLabel('التطبيقات'), findsOneWidget);
+    expect(find.bySemanticsLabel('التوقيع'), findsOneWidget);
+    expect(find.bySemanticsLabel('بحث'), findsOneWidget);
   });
 }
