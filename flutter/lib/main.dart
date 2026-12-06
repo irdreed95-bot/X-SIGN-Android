@@ -1,10 +1,14 @@
 // The stable Flutter SDK still ships this API; silence its transitional deprecation notice.
 // ignore: deprecated_member_use
+import 'dart:io';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/xsign_source_service.dart';
 import 'data/xsign_library_store.dart';
+import 'data/xsign_private_file_store.dart';
 import 'domain/library_models.dart';
 import 'domain/catalog_models.dart';
 import 'domain/catalogue_endpoint.dart';
@@ -241,6 +245,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
   final Map<String, XSignCatalog> _catalogs = {};
   final Map<String, String> _sourceErrors = {};
   String _search = '';
+  final XSignPrivateFileStore _privateFiles = XSignPrivateFileStore();
 
   static const _tabs = <XSignTab>[
     XSignTab.today,
@@ -325,7 +330,42 @@ class _XSignHomePageState extends State<XSignHomePage> {
     await _loadLibrary();
   }
 
+  Future<void> _importIpa() async {
+    XSignStoredPrivateFile? stored;
+    try {
+      stored = await _privateFiles.pickAndStoreWithMetadata(
+        XSignPrivateFileKind.ipa,
+      );
+      if (stored == null) return;
+      final uuid = List.generate(
+        32,
+        (_) => Random.secure().nextInt(16).toRadixString(16),
+      ).join();
+      await widget.libraryStore.addImported(XSignImportedAppRecord(
+        uuid: uuid,
+        date: DateTime.now(),
+        identifier: 'IPA',
+        name: stored.originalName,
+        version: 'لم تُحلّل البيانات بعد',
+        localFilePath: stored.file.path,
+        originalFileName: stored.originalName,
+      ));
+      await _loadLibrary();
+      if (mounted) _showMessage('تم حفظ ملف IPA داخل مساحة Xsign الخاصة.');
+    } catch (error) {
+      if (stored != null && await stored.file.exists()) {
+        await _privateFiles.deleteStored(stored.file);
+      }
+      if (mounted) _showMessage('تعذّر استيراد الملف: $error');
+    }
+  }
+
   Future<void> _deleteImported(XSignImportedAppRecord app) async {
+    final path = app.localFilePath;
+    if (path != null && path.isNotEmpty) {
+      final file = File(path);
+      if (await file.exists()) await _privateFiles.deleteStored(file);
+    }
     await widget.libraryStore.deleteImported(app.uuid);
     await _loadLibrary();
   }
@@ -582,47 +622,78 @@ class _XSignHomePageState extends State<XSignHomePage> {
         onAction: _retryLibraryLoad,
       );
     }
-    if (_importedApps.isEmpty && _signedApps.isEmpty) {
-      return const _EmptyState(
-        icon: Icons.folder_special_outlined,
-        title: 'مكتبة التوقيع',
-        message:
-            'ستظهر هنا التطبيقات المستوردة والنسخ الموقّعة. استيراد الحزم والتوقيع الفعلي يحتاجان إلى محرك النظام الخاص بالمنصة.',
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+    return Column(
       children: [
-        _SectionHeading(title: 'التطبيقات المستوردة', count: _importedApps.length),
-        for (final app in _importedApps)
-          Card(
-            child: ListTile(
-              title: Text(app.name),
-              subtitle: Text('${app.identifier} • ${app.version}', textDirection: TextDirection.ltr),
-              trailing: IconButton(
-                tooltip: 'حذف',
-                onPressed: () => _deleteImported(app),
-                icon: const Icon(Icons.delete_outline),
-              ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _importIpa,
+              icon: const Icon(Icons.file_open_outlined),
+              label: const Text('استيراد ملف IPA'),
             ),
           ),
-        const SizedBox(height: 16),
-        _SectionHeading(title: 'النسخ الموقّعة', count: _signedApps.length),
-        for (final app in _signedApps)
-          Card(
-            child: ListTile(
-              title: Text(app.name),
-              subtitle: Text('${app.identifier} • ${app.version}', textDirection: TextDirection.ltr),
-              trailing: IconButton(
-                tooltip: 'حذف',
-                onPressed: () => _deleteSigned(app),
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ),
-          ),
-        const SizedBox(height: 12),
-        Text('الشهادات المحفوظة: ${_certificates.length}',
-            style: Theme.of(context).textTheme.bodySmall),
+        ),
+        Expanded(
+          child: _importedApps.isEmpty && _signedApps.isEmpty
+              ? const _EmptyState(
+                  icon: Icons.folder_special_outlined,
+                  title: 'مكتبة التوقيع',
+                  message:
+                      'يمكنك حفظ ملفات IPA هنا. تحليل الحزمة وتوقيعها يحتاجان إلى محرك iOS متوافق لم يُنقل بعد.',
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: [
+                    _SectionHeading(
+                      title: 'التطبيقات المستوردة',
+                      count: _importedApps.length,
+                    ),
+                    for (final app in _importedApps)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.inventory_2_outlined),
+                          title: Text(app.name),
+                          subtitle: Text(
+                            '${app.identifier} • ${app.version}',
+                            textDirection: TextDirection.ltr,
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'حذف',
+                            onPressed: () => _deleteImported(app),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    _SectionHeading(
+                      title: 'النسخ الموقّعة',
+                      count: _signedApps.length,
+                    ),
+                    for (final app in _signedApps)
+                      Card(
+                        child: ListTile(
+                          title: Text(app.name),
+                          subtitle: Text(
+                            '${app.identifier} • ${app.version}',
+                            textDirection: TextDirection.ltr,
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'حذف',
+                            onPressed: () => _deleteSigned(app),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'الشهادات المحفوظة: ${_certificates.length}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+        ),
       ],
     );
   }
