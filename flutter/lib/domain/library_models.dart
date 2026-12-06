@@ -7,6 +7,8 @@ class XSignImportedAppRecord {
     required this.version,
     this.source,
     this.icon,
+    this.localFilePath,
+    this.originalFileName,
   });
 
   final String uuid;
@@ -16,6 +18,8 @@ class XSignImportedAppRecord {
   final String version;
   final Uri? source;
   final String? icon;
+  final String? localFilePath;
+  final String? originalFileName;
 
   factory XSignImportedAppRecord.fromJson(Map<String, dynamic> json) {
     final uuid = json['uuid'];
@@ -38,6 +42,8 @@ class XSignImportedAppRecord {
       version: version,
       source: _safeOptionalUri(json['source']),
       icon: json['icon'] as String?,
+      localFilePath: json['localFilePath'] as String?,
+      originalFileName: json['originalFileName'] as String?,
     );
   }
 
@@ -49,6 +55,8 @@ class XSignImportedAppRecord {
         'version': version,
         if (source != null) 'source': source.toString(),
         if (icon != null) 'icon': icon,
+        if (localFilePath != null) 'localFilePath': localFilePath,
+        if (originalFileName != null) 'originalFileName': originalFileName,
       };
 }
 
@@ -61,6 +69,8 @@ class XSignSignedAppRecord extends XSignImportedAppRecord {
     required super.version,
     super.source,
     super.icon,
+    super.localFilePath,
+    super.originalFileName,
     this.certificateId,
   });
 
@@ -76,6 +86,8 @@ class XSignSignedAppRecord extends XSignImportedAppRecord {
       version: base.version,
       source: base.source,
       icon: base.icon,
+      localFilePath: base.localFilePath,
+      originalFileName: base.originalFileName,
       certificateId: json['certificateId'] as String?,
     );
   }
