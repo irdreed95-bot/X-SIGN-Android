@@ -243,6 +243,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
   List<XSignSignedAppRecord> _signedApps = const [];
   List<XSignCertificateRecord> _certificates = const [];
   bool _refreshing = false;
+  bool _downloading = false;
   List<XSignManagedSource> _sources = const [];
   final Map<String, XSignCatalog> _catalogs = {};
   final Map<String, String> _sourceErrors = {};
@@ -330,6 +331,47 @@ class _XSignHomePageState extends State<XSignHomePage> {
       _libraryLoadError = null;
     });
     await _loadLibrary();
+  }
+
+  Future<void> _downloadCatalogApp(
+    XSignCatalogApp app,
+    Uri url,
+    String version,
+  ) async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    _showMessage('جاري تنزيل ${app.name}…');
+    XSignStoredPrivateFile? downloaded;
+    try {
+      final requestedName = '${app.name}-${version}.ipa';
+      downloaded = await _privateFiles.downloadFromUri(
+        url,
+        fileName: requestedName,
+      );
+      final uuid = List.generate(
+        32,
+        (_) => Random.secure().nextInt(16).toRadixString(16),
+      ).join();
+      await widget.libraryStore.addImported(XSignImportedAppRecord(
+        uuid: uuid,
+        date: DateTime.now(),
+        identifier: app.bundleIdentifier ?? app.catalogId,
+        name: app.name,
+        version: version,
+        icon: app.iconUrl?.toString(),
+        localFilePath: downloaded.file.path,
+        originalFileName: downloaded.originalName,
+      ));
+      await _loadLibrary();
+      if (mounted) _showMessage('اكتمل التنزيل وحُفظ الملف داخل المكتبة.');
+    } catch (error) {
+      if (downloaded != null && await downloaded.file.exists()) {
+        await _privateFiles.deleteStored(downloaded.file);
+      }
+      if (mounted) _showMessage('تعذّر تنزيل التطبيق: $error');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
   }
 
   Future<void> _importIpa() async {
@@ -606,7 +648,11 @@ class _XSignHomePageState extends State<XSignHomePage> {
           }
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: _CatalogAppTile(app: apps[index - 1]),
+            child: _CatalogAppTile(
+              app: apps[index - 1],
+              onDownload: (url, version) =>
+                  _downloadCatalogApp(apps[index - 1], url, version),
+            ),
           );
         },
       ),
@@ -735,7 +781,11 @@ class _XSignHomePageState extends State<XSignHomePage> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                       itemCount: results.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, index) => _CatalogAppTile(app: results[index]),
+                      itemBuilder: (_, index) => _CatalogAppTile(
+                        app: results[index],
+                        onDownload: (url, version) =>
+                            _downloadCatalogApp(results[index], url, version),
+                      ),
                     ),
         ),
       ],
@@ -1298,9 +1348,10 @@ class _AddSourceDialogState extends State<_AddSourceDialog> {
 }
 
 class _CatalogAppTile extends StatelessWidget {
-  const _CatalogAppTile({required this.app});
+  const _CatalogAppTile({required this.app, this.onDownload});
 
   final XSignCatalogApp app;
+  final Future<void> Function(Uri url, String version)? onDownload;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -1311,7 +1362,10 @@ class _CatalogAppTile extends StatelessWidget {
             isScrollControlled: true,
             showDragHandle: true,
             backgroundColor: const Color(0xFF101A27),
-            builder: (context) => _CatalogAppDetails(app: app),
+            builder: (context) => _CatalogAppDetails(
+              app: app,
+              onDownload: onDownload,
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(13, 13, 12, 13),
@@ -1401,9 +1455,10 @@ class _AppIcon extends StatelessWidget {
 }
 
 class _CatalogAppDetails extends StatelessWidget {
-  const _CatalogAppDetails({required this.app});
+  const _CatalogAppDetails({required this.app, this.onDownload});
 
   final XSignCatalogApp app;
+  final Future<void> Function(Uri url, String version)? onDownload;
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -1433,21 +1488,38 @@ class _CatalogAppDetails extends StatelessWidget {
                       textDirection: TextDirection.ltr),
                 const SizedBox(height: 12),
                 Text(app.description),
-                if (app.versions.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  Text('الإصدارات',
-                      style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 18),
+                Text('الإصدارات',
+                    style: Theme.of(context).textTheme.titleMedium),
+                if (app.versions.isNotEmpty)
                   for (final release in app.versions)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(release.version),
                       subtitle: Text(release.date ?? ''),
-                      trailing: const Icon(Icons.download_outlined),
+                      trailing: IconButton(
+                        tooltip: 'تنزيل إلى المكتبة',
+                        onPressed: onDownload == null
+                            ? null
+                            : () => onDownload!(release.downloadUrl, release.version),
+                        icon: const Icon(Icons.download_outlined),
+                      ),
+                    )
+                else
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(app.version ?? 'الإصدار الحالي'),
+                    trailing: IconButton(
+                      tooltip: 'تنزيل إلى المكتبة',
+                      onPressed: onDownload == null
+                          ? null
+                          : () => onDownload!(app.currentDownloadUrl, app.version ?? 'latest'),
+                      icon: const Icon(Icons.download_outlined),
                     ),
-                ],
+                  ),
                 const SizedBox(height: 12),
                 const Text(
-                  'تنزيل وتثبيت الحزم سيُفعّل بعد اكتمال طبقة إدارة الملفات والتثبيت الخاصة بالمنصة.',
+                  'يُحفظ ملف IPA داخل مكتبة Xsign. تثبيت حزم iOS على أندرويد غير مدعوم.',
                   style: TextStyle(color: Colors.orangeAccent),
                 ),
               ],
