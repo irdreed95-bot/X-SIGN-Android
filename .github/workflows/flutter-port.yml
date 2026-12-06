@@ -17,12 +17,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: flutter-port-${{ github.ref }}
-  cancel-in-progress: true
+  # Give each validation run its own slot so a stuck emulator diagnostic
+  # cannot block verification of a newer source commit.
+  group: flutter-port-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   analyze-and-test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: flutter
@@ -84,9 +87,9 @@ jobs:
         working-directory: flutter
         run: |
           mkdir -p build/emulator-diagnostics
-          adb devices -l > build/emulator-diagnostics/adb-devices.txt 2>&1 || true
-          adb -s emulator-5554 logcat -d -v threadtime > build/emulator-diagnostics/logcat.txt 2>&1 || true
-          adb -s emulator-5554 shell dumpsys activity activities > build/emulator-diagnostics/activities.txt 2>&1 || true
+          timeout 20s adb devices -l > build/emulator-diagnostics/adb-devices.txt 2>&1 || true
+          timeout 20s adb -s emulator-5554 logcat -d -v threadtime > build/emulator-diagnostics/logcat.txt 2>&1 || true
+          timeout 20s adb -s emulator-5554 shell dumpsys activity activities > build/emulator-diagnostics/activities.txt 2>&1 || true
       - name: Upload Android emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
