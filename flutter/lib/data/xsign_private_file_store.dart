@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 enum XSignPrivateFileKind {
@@ -114,6 +115,111 @@ class XSignPrivateFileStore {
       originalName: picked.name,
       size: await file.length(),
     );
+  }
+
+  /// Downloads a catalogue IPA over HTTPS, verifies the streamed size,
+  /// then copies it into the same private directory used by manual imports.
+  Future<XSignStoredPrivateFile> downloadFromUri(
+    Uri uri, {
+    required String fileName,
+  }) async {
+    Uri current = uri;
+    bool safe(Uri value) =>
+        value.scheme.toLowerCase() == 'https' &&
+        value.host.isNotEmpty &&
+        value.userInfo.isEmpty &&
+        !value.hasFragment &&
+        (!value.hasPort || value.port == 443);
+    if (!safe(current)) {
+      throw const XSignPrivateFileException.invalidFile();
+    }
+
+    final temporary = await _directories.temporaryDirectory();
+    final tempFile = File('${temporary.path}/xsign-download-${_newId()}.ipa');
+    final client = http.Client();
+    try {
+      http.StreamedResponse response;
+      var redirects = 0;
+      while (true) {
+        final request = http.Request('GET', current)
+          ..followRedirects = false
+          ..headers['Accept'] = 'application/octet-stream';
+        response = await client.send(request).timeout(
+              const Duration(seconds: 30),
+            );
+        if (response.statusCode >= 300 && response.statusCode < 400) {
+          final location = response.headers['location'];
+          await response.stream.drain<void>();
+          if (location == null || redirects >= 5) {
+            throw const HttpException('رابط التنزيل أعاد تحويلاً غير صالح.');
+          }
+          final next = current.resolve(location);
+          if (!safe(next)) {
+            throw const XSignPrivateFileException.invalidFile();
+          }
+          current = next;
+          redirects++;
+          continue;
+        }
+        break;
+      }
+
+      if (response.statusCode != 200) {
+        await response.stream.drain<void>();
+        throw HttpException('فشل التنزيل برمز HTTP ${response.statusCode}.');
+      }
+      final declaredLength = response.contentLength;
+      if (declaredLength != null && declaredLength > maximumIpaBytes) {
+        await response.stream.drain<void>();
+        throw const XSignPrivateFileException.tooLarge();
+      }
+
+      var received = 0;
+      final sink = tempFile.openWrite(mode: FileMode.writeOnly);
+      try {
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 60),
+        )) {
+          received += chunk.length;
+          if (received > maximumIpaBytes) {
+            throw const XSignPrivateFileException.tooLarge();
+          }
+          sink.add(chunk);
+        }
+        await sink.flush();
+      } catch (_) {
+        await sink.close();
+        if (await tempFile.exists()) await tempFile.delete();
+        rethrow;
+      }
+      await sink.close();
+
+      if (received <= 0 ||
+          (declaredLength != null && received != declaredLength)) {
+        throw const XSignPrivateFileException.corruptCopy();
+      }
+      var safeName = fileName.trim();
+      final extension = _safeExtension(safeName);
+      if (extension == null || !extensionsFor(XSignPrivateFileKind.ipa).contains(extension)) {
+        safeName = 'download.ipa';
+      }
+      final stored = await storePicked(
+        XSignPickedFile(
+          path: tempFile.path,
+          name: safeName,
+          size: received,
+        ),
+        XSignPrivateFileKind.ipa,
+      );
+      return XSignStoredPrivateFile(
+        file: stored,
+        originalName: safeName,
+        size: received,
+      );
+    } finally {
+      client.close();
+      if (await tempFile.exists()) await tempFile.delete();
+    }
   }
 
   Future<File> storePicked(
