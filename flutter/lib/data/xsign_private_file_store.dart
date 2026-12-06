@@ -100,10 +100,20 @@ class XSignPrivateFileStore {
         XSignPrivateFileKind.tweak => 'Tweaks',
       };
 
-  Future<File?> pickAndStore(XSignPrivateFileKind kind) async {
+  Future<File?> pickAndStore(XSignPrivateFileKind kind) async =>
+      (await pickAndStoreWithMetadata(kind))?.file;
+
+  Future<XSignStoredPrivateFile?> pickAndStoreWithMetadata(
+    XSignPrivateFileKind kind,
+  ) async {
     final picked = await _picker.pick(extensionsFor(kind));
     if (picked == null) return null;
-    return storePicked(picked, kind);
+    final file = await storePicked(picked, kind);
+    return XSignStoredPrivateFile(
+      file: file,
+      originalName: picked.name,
+      size: await file.length(),
+    );
   }
 
   Future<File> storePicked(
@@ -237,4 +247,16 @@ enum XSignPrivateFileFailure {
   unsafeSource,
   tooLarge,
   corruptCopy,
+}
+
+class XSignStoredPrivateFile {
+  const XSignStoredPrivateFile({
+    required this.file,
+    required this.originalName,
+    required this.size,
+  });
+
+  final File file;
+  final String originalName;
+  final int size;
 }
