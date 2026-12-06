@@ -3,6 +3,7 @@
 import 'dart:io';
 import 'dart:math';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1072,10 +1073,12 @@ class _SigningOptionsPanelState extends State<_SigningOptionsPanel> {
     try {
       final defaults = XSignSigningOptions.defaults();
       await widget.store.save(defaults);
-      if (mounted) setState(() {
-        _options = defaults;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _options = defaults;
+          _error = null;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
