@@ -887,7 +887,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
                                   ? cert.nickname!
                                   : 'شهادة ${index + 1}'),
                               subtitle: Text(
-                                'الانتهاء: ${cert.expiration.toLocal().toString().split(' ').first} • $status',
+                                'الانتهاء: ${cert.expiration.toLocal()} • $status',
                               ),
                             ),
                           );
