@@ -344,7 +344,7 @@ class _XSignHomePageState extends State<XSignHomePage> {
     _showMessage('جاري تنزيل ${app.name}…');
     XSignStoredPrivateFile? downloaded;
     try {
-      final requestedName = '${app.name}-${version}.ipa';
+      final requestedName = '${app.name}-$version.ipa';
       downloaded = await _privateFiles.downloadFromUri(
         url,
         fileName: requestedName,
